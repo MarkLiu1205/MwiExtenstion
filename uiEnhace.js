@@ -361,47 +361,34 @@ body[data-quest="1"] .script_taskMapCount{position:absolute;right:0;top:0;z-inde
         const m = el.textContent.trim().match(/^\+(\d+)$/);
         if (m) el.classList.add('enhancementProcessed', `enhancementLevel_${m[1]}`);
     }
-    function processPrice(el, remove) {
-        if (remove) el.classList.remove('price-processed');
-        if (marketPanel) {
-            if (el.classList.contains('price-processed')) {
-                if (el.querySelector('span span')) { el.classList.remove('price-processed'); processPrice(el); }
-                return;
-            }
-            el.classList.add('price-processed');
-            const span = el.querySelector('span'); if (!span) return;
-            const text = span.textContent.trim();
-            const m = text.match(/^(\d+\.?\d*)([KMB])$/i);
-            let num;
-            if (m) {
-                const v = parseFloat(m[1]);
-                switch (m[2].toUpperCase()) { case 'K': num = v * 1000; break; case 'M': num = v * 1000000; break; case 'B': num = v * 1000000000; break; default: return; }
-            } else { num = parseFloat(text); if (isNaN(num)) return; }
-            const fmt = num.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-            const parts = fmt.split(',');
-            let html = '';
-            if (parts.length >= 4) html = `<span class="price_b">${parts[0]},</span><span class="price_m">${parts[1]},</span><span class="price_k">${parts[2]},</span><span class="price_0">${parts.slice(3).join(',')}</span>`;
-            else if (parts.length === 3) html = `<span class="price_m">${parts[0]},</span><span class="price_k">${parts[1]},</span><span class="price_0">${parts[2]}</span>`;
-            else if (parts.length === 2) html = `<span class="price_k">${parts[0]},</span><span class="price_0">${parts[1]}</span>`;
-            else html = `<span class="price_0">${parts[0]}</span>`;
-            span.innerHTML = html;
-        } else {
-            if (!el.classList.contains('price-processed')) return;
-            el.classList.remove('price-processed');
-            const span = el.querySelector('span'); if (!span) return;
-            let num = 0;
-            const b = span.querySelector('.price_b'), m = span.querySelector('.price_m'), k = span.querySelector('.price_k'), z = span.querySelector('.price_0');
-            if (b) num += parseInt(b.textContent.replace(',', '')) * 1000000000;
-            if (m) num += parseInt(m.textContent.replace(',', '')) * 1000000;
-            if (k) num += parseInt(k.textContent.replace(',', '')) * 1000;
-            if (z) num += parseInt(z.textContent.replace(',', ''));
-            let txt;
-            if (num < 100000) txt = num.toString();
-            else if (num < 10000000) txt = (num / 1000).toFixed(1).replace(/\.0$/, '') + 'K';
-            else if (num < 10000000000) txt = (num / 1000000).toFixed(1).replace(/\.0$/, '') + 'M';
-            else txt = (num / 1000000000).toFixed(1).replace(/\.0$/, '') + 'B';
-            span.textContent = txt;
+    // 「16.74M」→ 16740000；看不懂的文字回傳 null
+    function parseShortPrice(text) {
+        const m = text.match(/^(\d+\.?\d*)([KMBT]?)$/i);
+        if (!m) return null;
+        const unit = { K: 1e3, M: 1e6, B: 1e9, T: 1e12 }[m[2].toUpperCase()] || 1;
+        // 一定要取整數：16.74 * 1000000 在浮點數裡是 16739999.999999998
+        return Math.round(parseFloat(m[1]) * unit);
+    }
+    function processPrice(el) {
+        const span = el.querySelector('span'); if (!span) return;
+        const expanded = !!span.querySelector('.price_0');
+        if (!marketPanel) {
+            if (expanded) span.textContent = span.dataset.muipPrice;
+            return;
         }
+        if (expanded) return;
+        const text = span.textContent.trim();
+        const num = parseShortPrice(text); if (num === null) return;
+        span.dataset.muipPrice = text; // 關掉選項時還原用
+        const parts = num.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',').split(',');
+        const classes = ['price_0', 'price_k', 'price_m'];
+        let html = '';
+        for (const cls of classes) {
+            if (!parts.length) break;
+            html = `<span class="${cls}">${parts.pop()}${cls === 'price_0' ? '' : ','}</span>` + html;
+        }
+        if (parts.length) html = `<span class="price_b">${parts.join(',')},</span>` + html;
+        span.innerHTML = html;
     }
     function threeDCards() {
         document.querySelectorAll('.RandomTask_randomTask__3B9fA').forEach(card => {
@@ -512,7 +499,7 @@ body[data-quest="1"] .script_taskMapCount{position:absolute;right:0;top:0;z-inde
         document.getElementById('muip_set_quest').addEventListener('click', e => { const v = e.target.checked ? 1 : 0; GM_setValue('muip_quest', v); document.body.setAttribute('data-quest', v); translate3D = v; });
         document.getElementById('muip_set_enhancement').addEventListener('click', e => { GM_setValue('muip_enhancement', e.target.checked ? 1 : 0); document.body.setAttribute('data-enhancement', e.target.checked ? 1 : 0); });
         document.getElementById('muip_set_dictionary').addEventListener('click', e => { GM_setValue('muip_dictionary', e.target.checked ? 1 : 0); document.body.setAttribute('data-dictionary', e.target.checked ? 1 : 0); });
-        document.getElementById('muip_set_price').addEventListener('click', e => { const v = e.target.checked ? 1 : 0; GM_setValue('muip_price', v); document.body.setAttribute('data-price', v); marketPanel = !!v; document.querySelectorAll(PRICE_SEL).forEach(el => processPrice(el, true)); });
+        document.getElementById('muip_set_price').addEventListener('click', e => { const v = e.target.checked ? 1 : 0; GM_setValue('muip_price', v); document.body.setAttribute('data-price', v); marketPanel = !!v; document.querySelectorAll(PRICE_SEL).forEach(el => processPrice(el)); });
 
         document.getElementById('muipSave').addEventListener('click', () => {
             const ico = document.getElementById('muip_set_iconsize').value || defaultCfg.iconsize;
@@ -626,7 +613,7 @@ body[data-quest="1"] .script_taskMapCount{position:absolute;right:0;top:0;z-inde
                 if (cont) observeContainer(cont);
                 muts.forEach(m => m.addedNodes.forEach(n => {
                     if (n.nodeType === 1) {
-                        n.querySelectorAll(PRICE_SEL).forEach(processPrice);
+                        n.querySelectorAll(PRICE_SEL).forEach(el => processPrice(el));
                         n.querySelectorAll('.Item_enhancementLevel__19g-e').forEach(processEnhancement);
                     }
                 }));

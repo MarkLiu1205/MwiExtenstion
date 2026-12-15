@@ -105,7 +105,8 @@
     function getActionName(actionHrid) {
         if (globals.isZHInGameSetting) return ZHActionNames[actionHrid]; else return globals.initClientData_actionDetailMap[actionHrid].name;
     }
-    function getItemValuation(hrid, marketJson) {
+    // isOutput：這個物品是產出（要賣掉的）還是原料（要買進的），只影響「完全沒人掛單」時的估價
+    function getItemValuation(hrid, marketJson, isOutput = false) {
         const item = globals.initClientData_itemDetailMap[hrid];
         if (!item) {
             console.log(`${hrid} can't found the item detail`);
@@ -118,7 +119,12 @@
             const ret = {
                 ...marketJson.market[item.name]
             };
-            if (ret.bid == -1 && ret.ask == -1) ret.ask = ret.bid = 1e9; else if (ret.bid == -1 || ret.ask == -1) ret.ask = ret.bid = Math.max(ret.ask, ret.bid);
+            // 沒有掛單時市價檔會給 -1，或根本沒有這個欄位
+            const hasPrice = price => Number.isFinite(price) && price >= 0;
+            if (!hasPrice(ret.ask) && !hasPrice(ret.bid)) {
+                // 原料買不到 → 當成天價，讓這個配方排到最後；產出賣不掉 → 只能賣給商店
+                ret.ask = ret.bid = isOutput ? item.sellPrice ?? 0 : 1e9;
+            } else if (!hasPrice(ret.ask)) ret.ask = ret.bid; else if (!hasPrice(ret.bid)) ret.bid = ret.ask;
             if (globals.medianMarketJson?.market) {
                 const median = globals.medianMarketJson.market[item.name];
                 ret.medianAsk = median?.ask ?? 0;
@@ -134,7 +140,7 @@
                 medianBid: 0
             };
             for (const openedItem of openedItems) {
-                const openedValuation = getItemValuation(openedItem.itemHrid, marketJson);
+                const openedValuation = getItemValuation(openedItem.itemHrid, marketJson, isOutput);
                 valuation.bid += openedItem.dropRate * (openedItem.minCount + openedItem.maxCount) / 2 * openedValuation.bid;
                 valuation.ask += openedItem.dropRate * (openedItem.minCount + openedItem.maxCount) / 2 * openedValuation.ask;
                 valuation.medianBid += openedItem.dropRate * (openedItem.minCount + openedItem.maxCount) / 2 * (openedValuation?.medianBid ?? 0);
@@ -147,7 +153,7 @@
             medianAsk: 1,
             medianBid: 1
         }; else if (hrid === "/items/cowbell") {
-            const pack = getItemValuation("/items/bag_of_10_cowbells", marketJson);
+            const pack = getItemValuation("/items/bag_of_10_cowbells", marketJson, isOutput);
             return {
                 ask: pack.ask / 10,
                 bid: pack.bid / 10,
@@ -170,14 +176,14 @@
         };
         const dropItems = [];
         for (const drop of dropTable) {
-            const valuation = getItemValuation(drop.itemHrid, marketJson);
+            const valuation = getItemValuation(drop.itemHrid, marketJson, true);
             let dropCount = (drop.minCount + drop.maxCount) / 2 * drop.dropRate;
             if (globals.processingMap && teaBuffs.processing) {
                 const processingAction = globals.processingMap[drop.itemHrid];
                 if (processingAction) {
                     // Add processed production
                     const outputItemHrid = processingAction.outputItems[0].itemHrid;
-                    const valuation = getItemValuation(outputItemHrid, marketJson);
+                    const valuation = getItemValuation(outputItemHrid, marketJson, true);
                     const outputCount = teaBuffs.processing / 100 * drop.dropRate;
                     valuationResult.ask += valuation.ask * outputCount;
                     valuationResult.bid += valuation.bid * outputCount;
@@ -1372,7 +1378,7 @@
         };
         if (isProduction) {
             for (const output of action.outputItems) {
-                const valuation = getItemValuation(output.itemHrid, marketJson);
+                const valuation = getItemValuation(output.itemHrid, marketJson, true);
                 basicOutputValuationPerAction.ask += valuation.ask * output.count;
                 basicOutputValuationPerAction.bid += valuation.bid * output.count;
                 outputItems.push({
@@ -2191,7 +2197,7 @@
                 let actualIncome = 0;
                 Object.entries(logData.drops).forEach(([itemHash, count]) => {
                     const itemHrid = itemHash.split("::")[0];
-                    const valuation = getItemValuation(itemHrid, globals.medianMarketJson);
+                    const valuation = getItemValuation(itemHrid, globals.medianMarketJson, true);
                     actualIncome += (valuation?.bid || 0) * count;
                 });
                 actualIncome *= 0.96;

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
-import { describe, expect, it, vi } from 'vitest';
+import { JSDOM } from 'jsdom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { importSoloConfig } from '../../src/services/importExportMapper.js';
 import { createEmptyPlayerConfig } from '../../src/services/playerMapper.js';
 
@@ -80,6 +81,7 @@ function loadScriptTestApi({ console: consoleStub = console, mainSiteMode = fals
         pickBestProfileDialogCandidate,
         resolveProfileCopyMountAction,
         resolveProfileDialogScanGate,
+        initMainSiteSimulatorShortcut,
         mainSiteState,
         RECENT_PARTY_MESSAGE_MAX_AGE_MS,
         buildProfileExportPayload,
@@ -146,6 +148,7 @@ ${marker}`,
   return {
     api: context.__mwiImportTestApi,
     console: consoleStub,
+    context,
     gmStore,
     pageWindow,
     sandboxWindow,
@@ -1958,5 +1961,87 @@ describe('官方估值透传（captureMarketItemValues）', () => {
     await vi.waitFor(() => {
       expect(fetchCount).toBe(1);
     });
+  });
+});
+
+// 本地補丁：主站左側選單的「模擬器」捷徑。找不到「新聞」選單項時不能每次頁面變動都重掃整頁
+describe('main-site simulator shortcut scanning', () => {
+  function setUpMainSite({ newsWidth }) {
+    // 跟遊戲一樣元素之間沒有空白，外層容器的文字才不會剛好被當成「新聞」選單項
+    const otherContent = '<div><div><button>動作</button></div></div>'.repeat(50);
+    const { document, window } = new JSDOM(
+      `<div id="root"><nav><div class="NavigationBar_nav"><span>新聞</span></div></nav><main>${otherContent}</main></div>`,
+      { url: 'https://www.milkywayidle.com/game' },
+    ).window;
+    Object.defineProperty(document, 'readyState', { value: 'complete' });
+    const state = { measured: 0, newsWidth };
+    window.Element.prototype.getBoundingClientRect = function () {
+      state.measured += 1;
+      const isNews = this.matches('nav, nav *');
+      return { top: 10, left: 0, width: isNews ? state.newsWidth : 300, height: 30 };
+    };
+    let notifyChange = () => {};
+    const { api, context } = loadScriptTestApi();
+    Object.assign(context, {
+      // vm 沙箱有自己的 Date，換成測試這邊的才會跟著 fake timers 前進
+      Date,
+      document,
+      Element: window.Element,
+      HTMLElement: window.HTMLElement,
+      Node: window.Node,
+      NodeFilter: window.NodeFilter,
+      XPathResult: window.XPathResult,
+      MutationObserver: class {
+        constructor(callback) {
+          notifyChange = callback;
+        }
+        observe() {}
+      },
+    });
+    Object.assign(context.window, { innerWidth: 1280, innerHeight: 800, getComputedStyle: window.getComputedStyle });
+    api.initMainSiteSimulatorShortcut();
+    return {
+      state,
+      notifyChange: () => notifyChange(),
+      getShortcut: () => document.getElementById('mwi-tm-main-site-simulator-link'),
+    };
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('mounts next to a visible news item and stops scanning', () => {
+    const { state, notifyChange, getShortcut } = setUpMainSite({ newsWidth: 200 });
+    expect(getShortcut()).not.toBeNull();
+    const measuredAfterMount = state.measured;
+    for (let i = 0; i < 100; i += 1) notifyChange();
+    vi.advanceTimersByTime(5000);
+    expect(state.measured).toBe(measuredAfterMount);
+  });
+
+  it('scans at most once per second while the news item is too small to use', () => {
+    const { state, notifyChange, getShortcut } = setUpMainSite({ newsWidth: 11 });
+    expect(getShortcut()).toBeNull();
+    const measuredPerScan = state.measured;
+    for (let i = 0; i < 100; i += 1) {
+      notifyChange();
+      vi.advanceTimersByTime(100);
+    }
+    // 10 秒內 100 次變動，最多補掃 10 次；而且只量文字符合的元素，不是整頁
+    expect(state.measured).toBeLessThanOrEqual(measuredPerScan * 11);
+    expect(measuredPerScan).toBeLessThan(20);
+  });
+
+  it('still mounts when the news item becomes usable during the cooldown', () => {
+    const { state, notifyChange, getShortcut } = setUpMainSite({ newsWidth: 11 });
+    state.newsWidth = 200;
+    notifyChange();
+    expect(getShortcut()).toBeNull();
+    vi.advanceTimersByTime(1000);
+    expect(getShortcut()).not.toBeNull();
   });
 });

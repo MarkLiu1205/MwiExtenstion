@@ -44,6 +44,7 @@
   const DEBUG_STORAGE_KEY = 'mwi.tm.import.debug';
   const DEBUG_QUERY_PARAM = 'mwiImportDebug';
   const MAIN_SITE_SHORTCUT_ID = 'mwi-tm-main-site-simulator-link';
+  const MAIN_SITE_SHORTCUT_SCAN_COOLDOWN_MS = 1000;
   const PROFILE_COPY_BUTTON_ID = 'mwi-tm-profile-copy-button';
   const SIMULATOR_GITHUB_PAGES_URL = 'https://azhu949.github.io/MWICombatSimulator/';
   const SIMULATOR_CLOUDFLARE_URL = 'https://mwi-combatsi-mulator.pages.dev/';
@@ -1991,13 +1992,41 @@
     }
   }
 
+  // 文字或標籤裡有「新聞」字樣的元素，連同它們的外層容器。交給瀏覽器的 XPath 找：
+  // 整頁有四千多個元素，用腳本逐一讀文字或量尺寸，每掃一次就會卡一下
+  function collectNewsLabelElements() {
+    const labels = [UI_TEXT.en.mainSiteNews, UI_TEXT.zh.mainSiteNews];
+    const containsLabel = (value) => labels.map((label) => `contains(${value}, "${label}")`).join(' or ');
+    const labelled = document.evaluate(
+      `//body//text()[${containsLabel('.')}]/.. | //body//*[${containsLabel('@aria-label')} or ${containsLabel('@title')}]`,
+      document,
+      null,
+      XPathResult.ORDERED_NODE_SNAPSHOT_TYPE,
+      null,
+    );
+    const elements = new Set();
+    for (let index = 0; index < labelled.snapshotLength; index += 1) {
+      let element = labelled.snapshotItem(index);
+      while (element && element !== document.body && !elements.has(element)) {
+        elements.add(element);
+        element = element.parentElement;
+      }
+    }
+    return Array.from(elements).filter((element) =>
+      element.matches("a, button, [role='button'], [role='link'], [role='tab'], [role='menuitem'], div"),
+    );
+  }
+
   function findMainSiteNewsMenuItem() {
     const newsLabels = getMainSiteNewsLabels();
     const dedupedCandidates = new Map();
 
-    for (const element of Array.from(
-      document.querySelectorAll("a, button, [role='button'], [role='link'], [role='tab'], [role='menuitem'], div"),
-    )) {
+    for (const element of collectNewsLabelElements()) {
+      // 先比文字再量尺寸：可見性判斷要 getBoundingClientRect，會逼瀏覽器重算版面。
+      // 選單項本身也在查詢範圍內，所以只看元素自己的文字不會漏掉候選
+      if (!textMatchesLabel(getElementSearchText(element), newsLabels)) {
+        continue;
+      }
       if (!isVisibleElement(element)) {
         continue;
       }
@@ -2446,12 +2475,30 @@
   }
 
   function initMainSiteSimulatorShortcut() {
-    const observer = new MutationObserver(() => {
+    let scanCooldownUntil = 0;
+    let retryTimer = null;
+
+    // 找不到「新聞」選單項時（視窗太窄、選單被隱藏、還沒載入）會一直重試，而遊戲頁面隨時在變動；冷卻期間的變動合併成一次補掃，不會漏掉後來才出現的選單
+    function mountShortcutWithCooldown() {
+      if (retryTimer !== null || document.getElementById(MAIN_SITE_SHORTCUT_ID)) {
+        return;
+      }
+      const gate = resolveProfileDialogScanGate(Date.now(), scanCooldownUntil);
+      if (gate.state === 'cooling') {
+        retryTimer = setTimeout(() => {
+          retryTimer = null;
+          mountShortcutWithCooldown();
+        }, gate.retryAfterMs);
+        return;
+      }
+      scanCooldownUntil = Date.now() + MAIN_SITE_SHORTCUT_SCAN_COOLDOWN_MS;
       mountMainSiteSimulatorShortcut();
-    });
+    }
+
+    const observer = new MutationObserver(mountShortcutWithCooldown);
 
     function attachObserver() {
-      mountMainSiteSimulatorShortcut();
+      mountShortcutWithCooldown();
       if (document.body) {
         observer.observe(document.body, { childList: true, subtree: true });
       }

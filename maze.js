@@ -7298,11 +7298,20 @@ table[class*="LabyrinthPanel_automationTable"] tbody td:nth-child(3) {
     }
 
     async function fetchCombatWorkerChunkText(url) {
-        const response = await fetch(url, { cache: "force-cache", credentials: "omit" });
-        if (!response.ok) {
-            throw new Error(`HTTP ${response.status} for ${url}`);
+        const request = async (cache) => {
+            const response = await fetch(url, { cache, credentials: "omit" });
+            if (!response.ok) {
+                throw new Error(`HTTP ${response.status} for ${url}`);
+            }
+            return response.text();
+        };
+        try {
+            // 先問伺服器有沒有新版（沒變就只回 304，不會重新下載），遊戲改版後才不會一直用舊的模擬器
+            return await request("no-cache");
+        } catch (error) {
+            console.warn("[Maze] 無法確認模擬器是否有新版，改用瀏覽器快取", error);
+            return request("force-cache");
         }
-        return response.text();
     }
 
     function buildCombatSimulatorWorkerSource(vendorChunkSource, workerChunkSource) {

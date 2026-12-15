@@ -20,7 +20,9 @@
    GreasyFork 腳本管道（那是上游原版，沒有本站 @match）。
 4. **主站匯入腳本**：`scripts/mwi-main-site-import.user.js` 加上本站 `@match`、
    `SIMULATOR_SELF_HOSTED_URL`（預設開啟）、來源白名單與鏡像選單的「自架」選項；中文介面字典與完成訊息轉繁體
-   （比對遊戲畫面的選擇器不要轉）。改完後複製一份到 repo 根目錄的 `mwiCombat.js`。
+   （比對遊戲畫面的選擇器不要轉）。「模擬器」捷徑找不到「新聞」選單項時最多每秒掃描一次，並改用 XPath 找
+   （`collectNewsLabelElements`、`mountShortcutWithCooldown`），避免窄視窗一直卡頓。
+   改完後執行 `node scripts/sync-userscript-to-public.mjs`，並複製一份到 repo 根目錄的 `mwiCombat.js`。
 5. **部署後舊分頁自動重新整理**：`src/ui/main.js` 的 `vite:preloadError` / `router.onError` 處理。
 6. **刷圖推薦**：
    - `src/services/advisorDomain.js`：`selectedDifficultyTiers`／`selectedZoneHrids` 篩選（預設全選，全取消＝無目標）

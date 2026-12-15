@@ -5831,6 +5831,23 @@
         return teaBuffs;
     }
 
+    // 市價檔用 -1 代表沒有人掛單，不能當成價格；沒有這一側的價格時回傳 null
+    function readMarketPrice(marketJson, itemHrid) {
+        const level0Price = marketJson?.marketData?.[itemHrid]?.[0];
+        const toPrice = (price) => (Number.isFinite(price) && price >= 0 ? price : null);
+        return { ask: toPrice(level0Price?.a), bid: toPrice(level0Price?.b) };
+    }
+
+    // 買進成本：沒有賣單就改用收購價估算（反之亦然），兩邊都沒有才當 0；
+    // priceSource 讓畫面能標示出「這是估算」或「沒算進去」
+    function getBuyCost(marketJson, itemHrid) {
+        const { ask, bid } = readMarketPrice(marketJson, itemHrid);
+        const priceSource = ask !== null ? "ask" : bid !== null ? "bid" : "none";
+        // listedText：表格裡照實顯示目前的掛單，沒有掛單就是「-」，不拿估算值冒充
+        const toText = (price) => (price === null ? "-" : numberFormatter(price));
+        return { ask: ask ?? bid ?? 0, bid: bid ?? ask ?? 0, priceSource, listedText: { ask: toText(ask), bid: toText(bid) } };
+    }
+
     async function handleTooltipItem(tooltip) {
         const itemNameElems = tooltip.querySelectorAll("div.ItemTooltipText_name__2JAHA span");
 
@@ -5927,14 +5944,26 @@
             let inputItems = [];
             let totalResourcesAskPricePerAction = 0;
             let totalResourcesBidPricePerAction = 0;
+            // 沒有賣單的原料 / 飲料：成本是估算的，或根本沒算進去，最後在利潤下方註明
+            const estimatedCostNames = new Set();
+            const missingCostNames = new Set();
+            const getNotedBuyCost = (costItemHrid) => {
+                const cost = getBuyCost(marketJson, costItemHrid);
+                const costItemName = (isZH && ZHItemNames[costItemHrid]) || initData_itemDetailMap[costItemHrid]?.name || costItemHrid;
+                if (cost.priceSource === "bid") estimatedCostNames.add(costItemName);
+                if (cost.priceSource === "none") missingCostNames.add(costItemName);
+                return cost;
+            };
 
             if (isProduction) {
                 inputItems = JSON.parse(JSON.stringify(initData_actionDetailMap[actionHrid].inputItems));
                 for (const item of inputItems) {
                     item.name = initData_itemDetailMap[item.itemHrid].name;
                     item.zhName = ZHItemNames[item.itemHrid];
-                    item.perAskPrice = marketJson?.marketData[item.itemHrid]?.[0]?.a ?? 0;
-                    item.perBidPrice = marketJson?.marketData[item.itemHrid]?.[0]?.b ?? 0;
+                    const cost = getNotedBuyCost(item.itemHrid);
+                    item.perAskPrice = cost.ask;
+                    item.perBidPrice = cost.bid;
+                    item.listedText = cost.listedText;
                     totalResourcesAskPricePerAction += item.perAskPrice * item.count;
                     totalResourcesBidPricePerAction += item.perBidPrice * item.count;
                 }
@@ -5950,11 +5979,14 @@
                 let upgradedFromItemZhName = null;
                 let upgradedFromItemAsk = null;
                 let upgradedFromItemBid = null;
+                let upgradedFromItemListedText = null;
                 if (upgradedFromItemHrid) {
                     upgradedFromItemName = initData_itemDetailMap[upgradedFromItemHrid].name;
                     upgradedFromItemZhName = ZHItemNames[upgradedFromItemHrid];
-                    upgradedFromItemAsk += marketJson?.marketData[upgradedFromItemHrid]?.[0]?.a ?? 0;
-                    upgradedFromItemBid += marketJson?.marketData[upgradedFromItemHrid]?.[0]?.b ?? 0;
+                    const cost = getNotedBuyCost(upgradedFromItemHrid);
+                    upgradedFromItemAsk += cost.ask;
+                    upgradedFromItemBid += cost.bid;
+                    upgradedFromItemListedText = cost.listedText;
                     totalResourcesAskPricePerAction += upgradedFromItemAsk;
                     totalResourcesBidPricePerAction += upgradedFromItemBid;
                 }
@@ -5981,8 +6013,8 @@
                                         <tr>
                                             <td style="text-align: left;">${isZH ? item.zhName : item.name}</td>
                                             <td style="text-align: center;">${item.count}</td>
-                                            <td style="text-align: right;">${numberFormatter(item.perAskPrice)}</td>
-                                            <td style="text-align: right;">${numberFormatter(item.perBidPrice)}</td>
+                                            <td style="text-align: right;">${item.listedText.ask}</td>
+                                            <td style="text-align: right;">${item.listedText.bid}</td>
                                         </tr>`;
                 }
                 appendHTMLStr += `</table></div>`;
@@ -5990,7 +6022,7 @@
                 if (upgradedFromItemHrid) {
                     appendHTMLStr += `
                     <div style="color: ${SCRIPT_COLOR_TOOLTIP}; font-size: 0.625rem;"> ${isZH ? upgradedFromItemZhName : upgradedFromItemName
-                        }: ${numberFormatter(upgradedFromItemAsk)} / ${numberFormatter(upgradedFromItemBid)}</div>
+                        }: ${upgradedFromItemListedText.ask} / ${upgradedFromItemListedText.bid}</div>
                     `;
                 }
             }
@@ -6004,8 +6036,9 @@
                 if (!drink || !drink.itemHrid) {
                     continue;
                 }
-                drinksConsumedPerHourAskPrice += (marketJson?.marketData[drink.itemHrid]?.[0].a ?? 0) * 12;
-                drinksConsumedPerHourBidPrice += (marketJson?.marketData[drink.itemHrid]?.[0].b ?? 0) * 12;
+                const cost = getNotedBuyCost(drink.itemHrid);
+                drinksConsumedPerHourAskPrice += cost.ask * 12;
+                drinksConsumedPerHourBidPrice += cost.bid * 12;
             }
 
             // 每小时动作数（包含工具缩减动作时间）
@@ -6050,7 +6083,7 @@
             const extraFreeItemPerHour = (itemPerHour * teaBuffs.quantity) / 100;
 
             // 出售市场税
-            const bidAfterTax = bid * 0.96;
+            const bidAfterTax = Math.max(bid, 0) * 0.96; // bid 是 -1 代表沒人收購
 
             // 每小时利润
             const profitPerHour =
@@ -6082,6 +6115,22 @@
                 profitPerHour / actionPerHour
             )}${isZH ? "/動作" : "/action"}, ${numberFormatter(profitPerHour)}${isZH ? "/小時" : "/hour"}, ${numberFormatter(24 * profitPerHour)}${isZH ? "/天" : "/day"
                 }</div>`;
+
+            const nameSeparator = isZH ? "、" : ", ";
+            if (estimatedCostNames.size > 0) {
+                const names = [...estimatedCostNames].join(nameSeparator);
+                appendHTMLStr += `<div style="color: ${SCRIPT_COLOR_ALERT}; font-size: 0.625rem;">${isZH
+                        ? `※ ${names} 目前沒有賣單，成本用收購價估算，實際可能更高`
+                        : `* No sell listings for ${names}; cost estimated from bid price, actual cost may be higher`
+                    }</div>`;
+            }
+            if (missingCostNames.size > 0) {
+                const names = [...missingCostNames].join(nameSeparator);
+                appendHTMLStr += `<div style="color: ${SCRIPT_COLOR_ALERT}; font-size: 0.625rem;">${isZH
+                        ? `※ ${names} 沒有市價，成本沒有計入，實際利潤會更低`
+                        : `* No market price for ${names}; cost not included, actual profit is lower`
+                    }</div>`;
+            }
         }
 
         insertAfterElem.insertAdjacentHTML("afterend", appendHTMLStr);
@@ -6505,8 +6554,9 @@
                 if (!drink || !drink.itemHrid) {
                     continue;
                 }
-                drinksConsumedPerHourAskPrice += (marketJson?.marketData[drink.itemHrid]?.[0].a ?? 0) * 12;
-                drinksConsumedPerHourBidPrice += (marketJson?.marketData[drink.itemHrid]?.[0].b ?? 0) * 12;
+                const cost = getBuyCost(marketJson, drink.itemHrid);
+                drinksConsumedPerHourAskPrice += cost.ask * 12;
+                drinksConsumedPerHourBidPrice += cost.bid * 12;
             }
 
             // 每小时动作数（包含工具缩减动作时间）
@@ -6519,7 +6569,7 @@
             const dropTable = initData_actionDetailMap[actionHrid].dropTable;
             let virtualItemBid = 0;
             for (const drop of dropTable) {
-                const bid = marketJson?.marketData[drop.itemHrid]?.[0].b;
+                const bid = readMarketPrice(marketJson, drop.itemHrid).bid ?? 0;
                 const amount = drop.dropRate * ((drop.minCount + drop.maxCount) / 2);
                 virtualItemBid += bid * amount;
             }
@@ -6680,8 +6730,9 @@
                     totalRawCoins += itemCount;
                 }
                 if (marketJson.marketData[loot.itemHrid]) {
-                    totalPriceAsk += marketJson.marketData[loot.itemHrid][0].a * itemCount;
-                    totalPriceAskBid += marketJson.marketData[loot.itemHrid][0].b * itemCount;
+                    const { ask, bid } = readMarketPrice(marketJson, loot.itemHrid);
+                    totalPriceAsk += (ask ?? bid ?? 0) * itemCount;
+                    totalPriceAskBid += (bid ?? 0) * itemCount;
                 } else {
                     console.log("handleBattleSummary failed to read price of " + loot.itemHrid);
                 }
@@ -6701,12 +6752,16 @@
             tryTimes++;
             let elem = document.querySelector(".BattlePanel_gainedExp__3SaCa")?.parentElement;
             if (elem) {
+                // 每一行都接在上一行後面；前面某行沒出現（例如讀不到戰鬥時間）也不影響後面的
+                const appendLine = (text, id) => {
+                    elem.insertAdjacentHTML("beforeend", `<div${id ? ` id="${id}"` : ""} style="color: ${SCRIPT_COLOR_MAIN};">${text}</div>`);
+                };
                 // 战斗时长和次数
                 let battleDurationSec = null;
                 const combatInfoElement = document.querySelector(".BattlePanel_combatInfo__sHGCe");
                 if (combatInfoElement) {
                     let matches = combatInfoElement.innerHTML.match(
-                        /(战斗时间|战斗时长|Combat Duration): (?:(\d+)d\s*)?(?:(\d+)h\s*)?(?:(\d+)m\s*)?(?:(\d+)s).*?(交战|战斗|Battles): (\d+).*?(战败|死亡次数|Deaths): (\d+)/
+                        /(戰鬥時間|战斗时间|战斗时长|Combat Duration): (?:(\d+)d\s*)?(?:(\d+)h\s*)?(?:(\d+)m\s*)?(?:(\d+)s).*?(交戰|交战|战斗|Battles): (\d+).*?(戰敗|战败|死亡次数|Deaths): (\d+)/
                     );
                     if (matches) {
                         let days = parseInt(matches[2], 10) || 0;
@@ -6716,89 +6771,64 @@
                         let battles = parseInt(matches[7], 10) - 1; // 排除当前战斗
                         battleDurationSec = days * 86400 + hours * 3600 + minutes * 60 + seconds;
                         let efficiencyPerHour = ((battles / battleDurationSec) * 3600).toFixed(1);
-                        elem.insertAdjacentHTML(
-                            "beforeend",
-                            `<div id="script_battleNumbers" style="color: ${SCRIPT_COLOR_MAIN};">${isZH ? "每小時戰鬥: " : "Encounters/hour: "
-                            }${efficiencyPerHour}${isZH ? " 次" : ""}</div>`
+                        appendLine(
+                            `${isZH ? "每小時戰鬥: " : "Encounters/hour: "}${efficiencyPerHour}${isZH ? " 次" : ""}`,
+                            "script_battleNumbers"
                         );
                     }
                 }
                 // 总收入
-                document
-                    .querySelector("div#script_battleNumbers")
-                    .insertAdjacentHTML(
-                        "afterend",
-                        `<div id="script_totalIncome" style="color: ${SCRIPT_COLOR_MAIN};">${isZH ? "總收穫: " : "Total revenue: "}${numberFormatter(
-                            totalPriceAsk
-                        )} / ${numberFormatter(totalPriceAskBid)}</div>`
-                    );
+                appendLine(
+                    `${isZH ? "總收穫: " : "Total revenue: "}${numberFormatter(totalPriceAsk)} / ${numberFormatter(totalPriceAskBid)}`,
+                    "script_totalIncome"
+                );
                 // 平均收入
                 if (battleDurationSec) {
-                    document
-                        .querySelector("div#script_totalIncome")
-                        .insertAdjacentHTML(
-                            "afterend",
-                            `<div id="script_averageIncome" style="color: ${SCRIPT_COLOR_MAIN};">${isZH ? "每小時收穫: " : "Revenue/hour: "
-                            }${numberFormatter(totalPriceAsk / (battleDurationSec / 60 / 60))} / ${numberFormatter(
-                                totalPriceAskBid / (battleDurationSec / 60 / 60)
-                            )}</div>`
-                        );
-                    document
-                        .querySelector("div#script_averageIncome")
-                        .insertAdjacentHTML(
-                            "afterend",
-                            `<div id="script_totalIncomeDay" style="color: ${SCRIPT_COLOR_MAIN};">${isZH ? "每天收穫: " : "Revenue/day: "
-                            }${numberFormatter((totalPriceAsk / (battleDurationSec / 60 / 60)) * 24)} / ${numberFormatter(
-                                (totalPriceAskBid / (battleDurationSec / 60 / 60)) * 24
-                            )}</div>`
-                        );
-                    document
-                        .querySelector("div#script_totalIncomeDay")
-                        .insertAdjacentHTML(
-                            "afterend",
-                            `<div id="script_avgRawCoinHour" style="color: ${SCRIPT_COLOR_MAIN};">${isZH ? "每小時僅金幣收穫: " : "Raw coins/hour: "
-                            }${numberFormatter(totalRawCoins / (battleDurationSec / 60 / 60))}</div>`
-                        );
+                    const battleHours = battleDurationSec / 60 / 60;
+                    appendLine(
+                        `${isZH ? "每小時收穫: " : "Revenue/hour: "}${numberFormatter(totalPriceAsk / battleHours)} / ${numberFormatter(
+                            totalPriceAskBid / battleHours
+                        )}`,
+                        "script_averageIncome"
+                    );
+                    appendLine(
+                        `${isZH ? "每天收穫: " : "Revenue/day: "}${numberFormatter((totalPriceAsk / battleHours) * 24)} / ${numberFormatter(
+                            (totalPriceAskBid / battleHours) * 24
+                        )}`,
+                        "script_totalIncomeDay"
+                    );
+                    appendLine(
+                        `${isZH ? "每小時僅金幣收穫: " : "Raw coins/hour: "}${numberFormatter(totalRawCoins / battleHours)}`,
+                        "script_avgRawCoinHour"
+                    );
                 }
                 // 总经验
-                document
-                    .querySelector("div#script_avgRawCoinHour")
-                    .insertAdjacentHTML(
-                        "afterend",
-                        `<div id="script_totalSkillsExp" style="color: ${SCRIPT_COLOR_MAIN};">${isZH ? "總經驗: " : "Total exp: "}${numberFormatter(
-                            totalSkillsExp
-                        )}</div>`
-                    );
+                appendLine(`${isZH ? "總經驗: " : "Total exp: "}${numberFormatter(totalSkillsExp)}`, "script_totalSkillsExp");
                 // 平均经验
                 if (battleDurationSec) {
-                    document
-                        .querySelector("div#script_totalSkillsExp")
-                        .insertAdjacentHTML(
-                            "afterend",
-                            `<div id="script_averageSkillsExp" style="color: ${SCRIPT_COLOR_MAIN};">${isZH ? "每小時總經驗: " : "Total exp/hour: "
-                            }${numberFormatter(totalSkillsExp / (battleDurationSec / 60 / 60))}</div>`
-                        );
-
+                    const battleHours = battleDurationSec / 60 / 60;
                     [
-                        { skillHrid: "/skills/magic", zhName: "魔法", enName: "Magic" },
-                        { skillHrid: "/skills/ranged", zhName: "遠程", enName: "Ranged" },
-                        { skillHrid: "/skills/defense", zhName: "防禦", enName: "Defense" },
-                        { skillHrid: "/skills/melee", zhName: "近戰", enName: "Melee" },
-                        { skillHrid: "/skills/attack", zhName: "攻擊", enName: "Attack" },
-                        { skillHrid: "/skills/intelligence", zhName: "智力", enName: "Intelligence" },
                         { skillHrid: "/skills/stamina", zhName: "耐力", enName: "Stamina" },
+                        { skillHrid: "/skills/intelligence", zhName: "智力", enName: "Intelligence" },
+                        { skillHrid: "/skills/attack", zhName: "攻擊", enName: "Attack" },
+                        { skillHrid: "/skills/melee", zhName: "近戰", enName: "Melee" },
+                        { skillHrid: "/skills/defense", zhName: "防禦", enName: "Defense" },
+                        { skillHrid: "/skills/ranged", zhName: "遠程", enName: "Ranged" },
+                        { skillHrid: "/skills/magic", zhName: "魔法", enName: "Magic" },
                     ].forEach((skill) => {
-                        const expGained = message.unit.totalSkillExperienceMap[skill.skillHrid];
+                        const expGained = message.unit.totalSkillExperienceMap?.[skill.skillHrid];
                         if (expGained) {
-                            document
-                                .querySelector("div#script_totalSkillsExp")
-                                .insertAdjacentHTML(
-                                    "afterend",
-                                    `<div style="color: ${SCRIPT_COLOR_MAIN};">${isZH ? "每小時" : ""}${isZH ? skill.zhName : skill.enName}${isZH ? "經驗: " : " exp/hour: "
-                                    }${numberFormatter(expGained / (battleDurationSec / 60 / 60))}</div>`
-                                );
+                            appendLine(
+                                `${isZH ? "每小時" : ""}${isZH ? skill.zhName : skill.enName}${isZH ? "經驗: " : " exp/hour: "}${numberFormatter(
+                                    expGained / battleHours
+                                )}`
+                            );
                         }
                     });
+                    appendLine(
+                        `${isZH ? "每小時總經驗: " : "Total exp/hour: "}${numberFormatter(totalSkillsExp / battleHours)}`,
+                        "script_averageSkillsExp"
+                    );
                 } else {
                     console.error("handleBattleSummary unable to display average exp due to null battleDurationSec");
                 }
