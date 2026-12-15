@@ -581,15 +581,6 @@ body[data-quest="1"] .script_taskMapCount{position:absolute;right:0;top:0;z-inde
         document.head.appendChild(s);
     }
 
-    function clearChatColons() {
-        document.querySelectorAll('.chat-messages, [class*="chat"], [class*="message"]').forEach(c => {
-            const w = document.createTreeWalker(c, NodeFilter.SHOW_TEXT);
-            const nodes = [];
-            while (w.nextNode()) { if (w.currentNode.textContent.trim() === ':') nodes.push(w.currentNode); }
-            nodes.forEach(n => n.remove());
-        });
-    }
-
     function panelResize() {
         const panel = document.querySelector('.GamePage_characterManagementPanel__3OYQL');
         if (!panel || panel._muipResizeObserved) return;
@@ -611,17 +602,13 @@ body[data-quest="1"] .script_taskMapCount{position:absolute;right:0;top:0;z-inde
         }
     }
 
-    // 全文件掃描代價高，改為防抖後執行，避免每次 DOM 變動都跑一次
-    let chatColonTimer;
     const globalObs = new MutationObserver(() => {
-        clearTimeout(chatColonTimer);
-        chatColonTimer = setTimeout(clearChatColons, 500);
         if (!window.__panelResizeInited && document.querySelector('.GamePage_characterManagementPanel__3OYQL')) {
             panelResize(); window.__panelResizeInited = true;
         }
     });
     globalObs.observe(document.body, { childList: true, subtree: true });
-    window.addEventListener('load', () => { clearChatColons(); setTimeout(panelResize, 500); });
+    window.addEventListener('load', () => { setTimeout(panelResize, 500); });
 
     function start() {
         init();
