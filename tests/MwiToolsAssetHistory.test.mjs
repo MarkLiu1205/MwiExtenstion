@@ -83,7 +83,7 @@ describe('紀錄與比較', () => {
             { gapDays: 1, change: -100, previousTotal: 1000 }, plainFormat, true, assetHistory.getAssetShareTemplateIndex('2026-10-01')
         );
         assert.ok(html.includes(todayLine), `摘要應該是當天固定的那一句：${todayLine}`);
-        // 有些虧損句子寫「虧 100」不帶負號（照原版），所以只檢查金額本身
+        // 有些虧損句子寫「亏 100」不帶負號（照原版），所以只檢查金額本身
         assert.match(todayLine, /100/);
         assert.match(todayLine, /10\.00%/);
         assert.match(html, /比較基準：09\/30（昨天）/);
@@ -110,7 +110,7 @@ describe('每日盈虧趣味句子（移植自 MWITools 26.4.24）', () => {
 
     test('賺、虧、持平各 12 句不重複，每句都帶金額和百分比', () => {
         for (const isChinese of [true, false]) {
-            // 虧損句子有的寫「-300」、有的寫「虧 300」，金額只檢查數字本身
+            // 虧損句子有的寫「-300」、有的寫「亏 300」，金額只檢查數字本身
             for (const [dailyChange, amountPattern, percentPattern] of [[gain, /300/, /30\.00%/], [loss, /300/, /-?30\.00%/], [flat, /\b0\b/, /0\.00%/]]) {
                 const lines = allLines(dailyChange, isChinese);
                 assert.equal(new Set(lines).size, 12);
@@ -120,8 +120,8 @@ describe('每日盈虧趣味句子（移植自 MWITools 26.4.24）', () => {
                 }
             }
         }
-        assert.equal(assetHistory.buildAssetShareMessage(gain, plainFormat, true, 4), '敬今天的自己一杯：今天賺了 300，身家 +30.00%。');
-        assert.equal(assetHistory.buildAssetShareMessage(flat, plainFormat, true, 1), '今天盈虧 0，變化 0.00%，那咋了。');
+        assert.equal(assetHistory.buildAssetShareMessage(gain, plainFormat, true, 4), '敬今天的自己一杯：今天赚了 300，身家 +30.00%。');
+        assert.equal(assetHistory.buildAssetShareMessage(flat, plainFormat, true, 1), '今天盈亏 0，变化 0.00%，那咋了。');
         assert.equal(assetHistory.buildAssetShareMessage(loss, plainFormat, false, 2), 'The math is not mathing: Today, -300 and -30.00%.');
     });
 
@@ -132,17 +132,17 @@ describe('每日盈虧趣味句子（移植自 MWITools 26.4.24）', () => {
         assert.match(assetHistory.buildAssetShareMessage(loss, plainFormat, false, 0), /^📉 Financial canon event/);
     });
 
-    test('中文句子全是繁體（沒有上游的簡體字）', () => {
-        const simplifiedCharacters = /[资产涨亏账钱这财赚态说时还进现层数变样带让]/;
+    test('中文句子刻意保留原版簡體（沒有被轉成繁體）', () => {
+        const traditionalCharacters = /[資產漲虧賬帳錢這財賺態說時還進現數變樣讓餘穩總]/;
         for (const dailyChange of [gain, loss, flat]) {
-            for (const line of allLines(dailyChange, true)) assert.doesNotMatch(line, simplifiedCharacters, line);
+            for (const line of allLines(dailyChange, true)) assert.doesNotMatch(line, traditionalCharacters, line);
         }
     });
 
     test('中間沒開遊戲寫「近 N 天」；金額用兩位小數格式化', () => {
         const millionFormat = (value, digits) => `${(value / 1e6).toFixed(digits)}M`;
         const line = assetHistory.buildAssetShareMessage({ gapDays: 3, change: -194470000, previousTotal: 5947095000 }, millionFormat, true, 3);
-        assert.equal(line, '這次我繃住了：近 3 天虧 194.47M，資產 -3.27%。');
+        assert.equal(line, '这次我绷住了：近 3 天亏 194.47M，资产 -3.27%。');
         assert.match(assetHistory.buildAssetShareMessage({ ...gain, gapDays: 3 }, plainFormat, false, 1), /Over the last 3 days/);
     });
 

@@ -4312,7 +4312,7 @@
         return isChinese ? `${periodText} ${amountText}，身家 ${percentText}` : `${periodText} ${amountText}, net worth ${percentText}`;
     }
 
-    // 每日盈虧的趣味句子（移植自 MWITools 26.4.24 的 buildAssetShareMessage，中文轉繁體）
+    // 每日盈虧的趣味句子（移植自 MWITools 26.4.24 的 buildAssetShareMessage，中文刻意保留原版簡體，不要轉繁）
     // 賺、虧、持平各 12 句；templateIndex 決定用哪一句，沒給就隨機。基準不是正數（算不出百分比）回傳 null
     function buildAssetShareMessage(dailyChange, formatNumber, isChinese, templateIndex) {
         const percent = dailyChange?.previousTotal > 0 ? (dailyChange.change / dailyChange.previousTotal) * 100 : null;
@@ -4333,46 +4333,46 @@
         const signedAmount = `${change > 0 ? "+" : change < 0 ? "-" : ""}${amount}`;
         const signedPercent = `${percent > 0 ? "+" : ""}${percent.toFixed(2)}%`;
         const zhProfitTemplates = [
-            () => `📈 ${period}資產含金量還在上升：+${amount}，漲幅 +${percentText}。`,
-            () => `來財，來：${period}進帳 ${amount}，總資產 +${percentText}。`,
-            () => `${period}收益 +${amount}，助我破鼎；資產再漲 ${percentText}。`,
-            () => `千百次練習只為這一刻：${period} +${amount}，資產 +${percentText}。`,
-            () => `敬今天的自己一杯：${period}賺了 ${amount}，身家 +${percentText}。`,
-            () => `${period}就這麼水靈靈地賺了 ${amount}，資產 +${percentText}。`,
-            () => `${period}財富曲線直接硬控全場：+${amount}，資產 +${percentText}。`,
-            () => `不知道，我的資產很曼妙：${period} +${amount}，身家 +${percentText}。`,
-            () => `資產敢這麼漲，膽子真是肥嘟嘟的啊：${period} +${amount}，+${percentText}。`,
-            () => `來杯好茶搖一搖，餘額跟著往上飄：${period} +${amount}，+${percentText}。`,
-            () => `中式 DNA 動了，先存錢：${period} +${amount}，資產 +${percentText}。`,
-            () => `這收益，大人真乃神人也：${period} +${amount}，資產 +${percentText}。`,
+            () => `📈 ${period}资产含金量还在上升：+${amount}，涨幅 +${percentText}。`,
+            () => `来财，来：${period}进账 ${amount}，总资产 +${percentText}。`,
+            () => `${period}收益 +${amount}，助我破鼎；资产再涨 ${percentText}。`,
+            () => `千百次练习只为这一刻：${period} +${amount}，资产 +${percentText}。`,
+            () => `敬今天的自己一杯：${period}赚了 ${amount}，身家 +${percentText}。`,
+            () => `${period}就这么水灵灵地赚了 ${amount}，资产 +${percentText}。`,
+            () => `${period}财富曲线直接硬控全场：+${amount}，资产 +${percentText}。`,
+            () => `不知道，我的资产很曼妙：${period} +${amount}，身家 +${percentText}。`,
+            () => `资产敢这么涨，胆子真是肥嘟嘟的啊：${period} +${amount}，+${percentText}。`,
+            () => `来杯好茶摇一摇，余额跟着往上飘：${period} +${amount}，+${percentText}。`,
+            () => `中式 DNA 动了，先存钱：${period} +${amount}，资产 +${percentText}。`,
+            () => `这收益，大人真乃神人也：${period} +${amount}，资产 +${percentText}。`,
         ];
         const zhLossTemplates = [
-            () => `📉 這跌幅我要驗牌：${period} -${amount}，資產 -${percentText}。`,
-            () => `餘額進入奧德賽時期：${period} -${amount}，資產 -${percentText}。`,
-            () => `財富肉體還在線，精神已經下班：${period} -${amount}，-${percentText}。`,
-            () => `這次我繃住了：${period}虧 ${amount}，資產 -${percentText}。`,
-            () => `帳本像個草台班子：${period} -${amount}，身家 -${percentText}。`,
-            () => `一下虧出班味：${period} -${amount}，資產 -${percentText}。`,
-            () => `錢走得很有偷感：${period}少了 ${amount}，資產 -${percentText}。`,
-            () => `浪浪山小妖怪下山填坑：${period}虧 ${amount}，資產 -${percentText}。`,
-            () => `富婆哦？不講不講，${period}剛虧 ${amount}，身家 -${percentText}。`,
-            () => `參考文獻：${period}虧損 ${amount}，資產變化 -${percentText}。`,
-            () => `低山臭水遇至陰，帳戶一路向下：${period} -${amount}，-${percentText}。`,
-            () => `野生狗奶保質期永久，我的餘額不是：${period} -${amount}，-${percentText}。`,
+            () => `📉 这跌幅我要验牌：${period} -${amount}，资产 -${percentText}。`,
+            () => `余额进入奥德赛时期：${period} -${amount}，资产 -${percentText}。`,
+            () => `财富肉体还在线，精神已经下班：${period} -${amount}，-${percentText}。`,
+            () => `这次我绷住了：${period}亏 ${amount}，资产 -${percentText}。`,
+            () => `账本像个草台班子：${period} -${amount}，身家 -${percentText}。`,
+            () => `一下亏出班味：${period} -${amount}，资产 -${percentText}。`,
+            () => `钱走得很有偷感：${period}少了 ${amount}，资产 -${percentText}。`,
+            () => `浪浪山小妖怪下山填坑：${period}亏 ${amount}，资产 -${percentText}。`,
+            () => `富婆哦？不讲不讲，${period}刚亏 ${amount}，身家 -${percentText}。`,
+            () => `参考文献：${period}亏损 ${amount}，资产变化 -${percentText}。`,
+            () => `低山臭水遇至阴，账户一路向下：${period} -${amount}，-${percentText}。`,
+            () => `野生狗奶保质期永久，我的余额不是：${period} -${amount}，-${percentText}。`,
         ];
         const zhNeutralTemplates = [
-            () => `➖ ${period}帳本鬆弛感拉滿：${signedAmount}，變化 ${signedPercent}。`,
-            () => `${period}盈虧 ${signedAmount}，變化 ${signedPercent}，那咋了。`,
-            () => `${period}資產 ${signedAmount}，變化 ${signedPercent}；如何呢，又能怎。`,
-            () => `持平基礎，穩得不基礎：${period} ${signedAmount}，${signedPercent}。`,
-            () => `財富進城辦事還沒回來：${period}盈虧 ${signedAmount}，變化 ${signedPercent}。`,
-            () => `帳本切換豆包型人格：${period} ${signedAmount}，情緒穩定在 ${signedPercent}。`,
-            () => `做完你的，做你的；資產先不做：${period} ${signedAmount}（${signedPercent}）。`,
-            () => `我們不說沒動，我們可以說：${period}資產穩得很具體，${signedAmount}（${signedPercent}）。`,
-            () => `牌沒有問題，資產也沒動：${period} ${signedAmount}（${signedPercent}）。`,
-            () => `城巴佬第一次看資產曲線：怎麼是一條直線？${period} ${signedAmount}（${signedPercent}）。`,
-            () => `數值沒變，情緒價值給滿：${period} ${signedAmount}，變化 ${signedPercent}。`,
-            () => `今日村咖特調：零漲跌。${period} ${signedAmount}（${signedPercent}）。`,
+            () => `➖ ${period}账本松弛感拉满：${signedAmount}，变化 ${signedPercent}。`,
+            () => `${period}盈亏 ${signedAmount}，变化 ${signedPercent}，那咋了。`,
+            () => `${period}资产 ${signedAmount}，变化 ${signedPercent}；如何呢，又能怎。`,
+            () => `持平基础，稳得不基础：${period} ${signedAmount}，${signedPercent}。`,
+            () => `财富进城办事还没回来：${period}盈亏 ${signedAmount}，变化 ${signedPercent}。`,
+            () => `账本切换豆包型人格：${period} ${signedAmount}，情绪稳定在 ${signedPercent}。`,
+            () => `做完你的，做你的；资产先不做：${period} ${signedAmount}（${signedPercent}）。`,
+            () => `我们不说没动，我们可以说：${period}资产稳得很具体，${signedAmount}（${signedPercent}）。`,
+            () => `牌没有问题，资产也没动：${period} ${signedAmount}（${signedPercent}）。`,
+            () => `城巴佬第一次看资产曲线：怎么是一条直线？${period} ${signedAmount}（${signedPercent}）。`,
+            () => `数值没变，情绪价值给满：${period} ${signedAmount}，变化 ${signedPercent}。`,
+            () => `今日村咖特调：零涨跌。${period} ${signedAmount}（${signedPercent}）。`,
         ];
         const enProfitTemplates = [
             () => `📈 POV: the balance finally popped off — ${period}, +${amount} and assets up ${percentText}.`,
