@@ -1,7 +1,7 @@
 // 收益計算的加成合併：照遊戲 calculateBuffsForAction / getTimeCost 等公式（node --test 'tests/*.test.mjs'）
 // 遊戲做法：8 個來源（mooPass / community / house / guild / achievement / consumable / equipment / personal）
 // 依動作類型串成一份清單後依類型加總；任務徽章加成只加在進行中的隨機動作任務上
-import { test, describe, beforeEach } from 'node:test';
+import { test, describe, beforeEach, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -16,7 +16,8 @@ const openableLootDropMap = readGameData('openableLootDropMap.json');
 
 // PROFIT_SCRIPT_PATH 可指定要測的檔案（例如拿修正前的版本確認測試抓得到問題）
 const profitScript = loadProfitScript(process.env.PROFIT_SCRIPT_PATH || join(repositoryRoot, 'profit.js'));
-const { globals, ProfitCaculation, handleMessage, validateProfitSettings, renderBuffSourceRows } = profitScript;
+const { globals, Buff, ProfitCaculation, handleMessage, validateProfitSettings, renderBuffSourceRows } = profitScript;
+const buffTypeDetailMap = readGameData('buffTypeDetailMap.json');
 
 const MILKING = '/action_types/milking';
 const COOKING = '/action_types/cooking';
@@ -297,5 +298,53 @@ describe('面板重繪時機', () => {
         assert.equal(globals.hasMarketItemUpdate, false, '濃度與槽數都沒變，不必重繪');
         feed({ type: 'character_stats_updated', noncombatStats: { drinkConcentration: 0.1 }, combatUnit: { combatDetails: { combatStats: { drinkSlots: 2 } } } });
         assert.equal(globals.hasMarketItemUpdate, true);
+    });
+});
+
+describe('非收益加成類型（公會神殿的 HP/MP 上限等）', () => {
+    // 沙盒跟測試共用同一個 console，mock 它就能看到腳本有沒有報錯
+    function captureConsole(run) {
+        const errorMock = mock.method(console, 'error', () => {});
+        const warnMock = mock.method(console, 'warn', () => {});
+        try {
+            const result = run();
+            return { result, errors: errorMock.mock.calls.map(call => call.arguments.join(' ')), warnings: warnMock.mock.calls.map(call => call.arguments.join(' ')) };
+        } finally {
+            errorMock.mock.restore();
+            warnMock.mock.restore();
+        }
+    }
+
+    test('公會精神神殿的 HP/MP 上限：不報錯、不影響任何收益欄位（即使還沒收到 buffTypeDetailMap）', () => {
+        globals.initClientData_buffTypeDetailMap = {};
+        const { result, errors, warnings } = captureConsole(() => Buff.fromBuffs([buff('max_hitpoints', 0, 0.05), buff('max_manapoints', 0, 0.05)]));
+        assert.deepEqual(errors, []);
+        assert.deepEqual(warnings, []);
+        assert.equal(Buff.toDisplay(result).wisdom, 0);
+        assert.equal(result.efficiency, 0);
+    });
+
+    test('init_client_data 帶的 buffTypeDetailMap 會存下來；isCombat 的加成一律略過不提醒', () => {
+        feed({ type: 'init_client_data', actionDetailMap, itemDetailMap, openableLootDropMap, buffTypeDetailMap });
+        assert.equal(globals.initClientData_buffTypeDetailMap['/buff_types/accuracy'].isCombat, true);
+        const { errors, warnings } = captureConsole(() => Buff.fromBuffs([buff('accuracy', 0.1), buff('armor', 5), buff('threat', 0.2)]));
+        assert.deepEqual(errors, []);
+        assert.deepEqual(warnings, []);
+    });
+
+    test('skilling_experience 跟 wisdom 一樣算進經驗加成', () => {
+        const result = Buff.fromBuffs([buff('skilling_experience', 0.05), buff('wisdom', 0.1)]);
+        close(result.wisdom, 15);
+    });
+
+    test('真的不認識的非戰鬥加成：只用 warn 提醒一次，不用 error 洗版', () => {
+        globals.initClientData_buffTypeDetailMap = buffTypeDetailMap;
+        const { errors, warnings } = captureConsole(() => {
+            Buff.fromBuffs([buff('brand_new_skilling_bonus', 0.1)]);
+            Buff.fromBuffs([buff('brand_new_skilling_bonus', 0.1)]);
+        });
+        assert.deepEqual(errors, []);
+        assert.equal(warnings.length, 1);
+        assert.match(warnings[0], /brand_new_skilling_bonus/);
     });
 });

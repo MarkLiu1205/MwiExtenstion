@@ -37,6 +37,8 @@
                 initClientData_actionDetailMap: {},
                 initClientData_openableLootDropMap: {},
                 initClientData_personalBuffTypeDetailMap: {},
+                // 用 isCombat 判斷哪些加成跟採集/生產收益無關（公會神殿等來源會混進 HP/MP 上限之類的戰鬥加成）
+                initClientData_buffTypeDetailMap: {},
                 initCharacterData_characterSkills: [],
                 initCharacterData_actionTypeDrinkSlotsMap: {},
                 initCharacterData_characterHouseRoomMap: {},
@@ -697,7 +699,9 @@
             for (const [name, item] of Object.entries(this.market)) {
                 if (!newStas[item.src]) newStas[item.src] = 0;
                 newStas[item.src]++;
-                if (item.time < oldestItem.time) oldestItem = {
+                // Init 是從沒拿到市價、暫用遊戲收購價的物品（time 為 0），不算「最舊的資料」，
+                // 否則面板會一直顯示「最舊: xxx (499253 小時前)」；它們的佔比已列在數據來源的 Init
+                if (item.time > 0 && item.time < oldestItem.time) oldestItem = {
                     name,
                     time: item.time
                 };
@@ -753,8 +757,10 @@
                     dataSrcArr.push(`${val} (${formatNumber(this.statMap.src[val] * 100 / this.statMap.src.total)}%)`);
                 }
             }
-            const oldestItemName = globals.isZHInGameSetting ? globals.en2ZhMap[this.statMap.oldestItem.name] : this.statMap.oldestItem.name;
-            const oldestStr = `${oldestItemName}(${getDuration(new Date(this.statMap.oldestItem.time * 1000))})`;
+            const oldestItemEnglishName = this.statMap.oldestItem.name;
+            const oldestItemName = globals.isZHInGameSetting ? (globals.en2ZhMap[oldestItemEnglishName] || oldestItemEnglishName) : oldestItemEnglishName;
+            // 全部物品都還沒有市價（只有 Init）時沒有「最舊」可言
+            const oldestStr = oldestItemEnglishName ? `${oldestItemName}(${getDuration(new Date(this.statMap.oldestItem.time * 1000))})` : t('無', 'None');
             return `${t('最舊', 'Oldest')}: ${oldestStr} ${t('數據來源', 'Data Source')}: [${dataSrcArr.join(',')}]`;
         }
     }
@@ -857,6 +863,8 @@
                         buff.gourmet += flatBoost * 100;
                         break;
                     case "/buff_types/wisdom":
+                    case "/buff_types/skilling_experience":
+                        // 生活技能經驗加成跟 wisdom 一樣加在經驗上（同模擬器 skillingPlanner 的做法）
                         buff.wisdom += flatBoost * 100;
                         break;
                     case "/buff_types/processing":
@@ -871,15 +879,27 @@
                     case "/buff_types/hp_regen":
                     case "/buff_types/damage":
                     case "/buff_types/critical_rate":
+                    case "/buff_types/max_hitpoints":
+                    case "/buff_types/max_manapoints":
                         // 戰鬥相關加成，跟採集/生產收益計算無關，故意忽略不計入
+                        // （HP/MP 上限來自公會精神神殿的戰鬥加成，會出現在公會加成清單裡）
+                        break;
+                    case "/buff_types/success_rate":
+                    case "/buff_types/labyrinth_double_progress":
+                        // 非戰鬥但跟採集/生產收益無關（成功率、迷宮進度），忽略
                         break;
                     default:
                         // 技能等級加成（例如烹飪茶 +3 級）：記下來，算等級效率時再用；不直接加到效率
                         if (typeHrid.endsWith("_level")) {
                             buff.skillLevelFlat[typeHrid] = (buff.skillLevelFlat[typeHrid] || 0) + flatBoost;
                             buff.skillLevelRatio[typeHrid] = (buff.skillLevelRatio[typeHrid] || 0) + ratioBoost;
-                        } else {
-                            console.error(`unhandled buff type - ${typeHrid}`);
+                        } else if (!globals.initClientData_buffTypeDetailMap?.[typeHrid]?.isCombat) {
+                            // 遊戲資料標成戰鬥用的加成一律略過；其餘真的不認識的才提醒，每種只提醒一次
+                            Buff.reportedUnknownTypes = Buff.reportedUnknownTypes || new Set();
+                            if (!Buff.reportedUnknownTypes.has(typeHrid)) {
+                                Buff.reportedUnknownTypes.add(typeHrid);
+                                console.warn(`[MWI Profit Panel] 不認識的加成類型，收益計算未計入：${typeHrid}`);
+                            }
                         }
                         break;
                 }
@@ -2665,6 +2685,7 @@
                     globals.initClientData_itemDetailMap = obj.itemDetailMap;
                     globals.initClientData_openableLootDropMap = obj.openableLootDropMap;
                     globals.initClientData_personalBuffTypeDetailMap = obj.personalBuffTypeDetailMap || {};
+                    globals.initClientData_buffTypeDetailMap = obj.buffTypeDetailMap || {};
                 } else if (obj.type === "market_item_order_books_updated") {
                     globals.hasMarketItemUpdate = true;
                     globals.freshnessMarketJson.updateDataFromMarket(obj?.marketItemOrderBooks);
@@ -2801,6 +2822,7 @@
         globals.initClientData_itemDetailMap = obj.itemDetailMap;
         globals.initClientData_openableLootDropMap = obj.openableLootDropMap;
         globals.initClientData_personalBuffTypeDetailMap = obj.personalBuffTypeDetailMap || {};
+        globals.initClientData_buffTypeDetailMap = obj.buffTypeDetailMap || {};
     }
     unsafeWindow["MWIProfitPanel_Globals"] = globals;
     hookWS();
