@@ -12,7 +12,8 @@ const assetHistory = loadFunctionsFromScript(
         'padTwoDigits', 'getAssetHistoryDayKey', 'getAssetHistoryDayGap', 'getCharacterItemKey', 'mergeCharacterItems', 'mergeMarketListings',
         'getWeightedMarketPrice', 'getMarketFairPrice', 'getShopItemCosts', 'getShopCurrencyValue', 'computeOptionalAssetValues', 'buildAssetSnapshot',
         'recordAssetSnapshot', 'getAssetDailyChange', 'getAssetSevenDayAverage', 'buildAssetHistoryRows', 'formatSignedAssetChange',
-        'formatAssetChangePercent', 'buildAssetDailyChangeSentence', 'formatAssetHistoryDate', 'buildAssetHistoryHtml'
+        'formatAssetChangePercent', 'buildAssetDailyChangeSentence', 'buildAssetShareMessage', 'getAssetShareTemplateIndex', 'formatAssetHistoryDate',
+        'buildAssetHistoryHtml'
     ],
     'const ASSET_HISTORY_DISPLAY_DAYS = 14;'
 );
@@ -75,15 +76,90 @@ describe('紀錄與比較', () => {
         assert.equal(assetHistory.buildAssetDailyChangeSentence({ gapDays: 1, change: 50, previousTotal: 0 }, plainFormat, true), '今天 +50');
     });
 
-    test('畫面 HTML：今日一句話、比較基準、第一天提示', () => {
+    test('畫面 HTML：今日趣味句子、比較基準、炫耀按鈕、第一天提示', () => {
         const days = daysOf({ '2026-09-30': 1000, '2026-10-01': 900 });
         const html = assetHistory.buildAssetHistoryHtml(days, '2026-10-01', true, plainFormat, true);
-        assert.match(html, /今天 -100，身家 -10\.00%/);
+        const todayLine = assetHistory.buildAssetShareMessage(
+            { gapDays: 1, change: -100, previousTotal: 1000 }, plainFormat, true, assetHistory.getAssetShareTemplateIndex('2026-10-01')
+        );
+        assert.ok(html.includes(todayLine), `摘要應該是當天固定的那一句：${todayLine}`);
+        // 有些虧損句子寫「虧 100」不帶負號（照原版），所以只檢查金額本身
+        assert.match(todayLine, /100/);
+        assert.match(todayLine, /10\.00%/);
         assert.match(html, /比較基準：09\/30（昨天）/);
+        assert.match(html, /id="script_assetHistoryShare"[^>]*>炫耀到聊天框</);
         assert.match(html, /display: block/);
         const firstDayHtml = assetHistory.buildAssetHistoryHtml(daysOf({ '2026-10-01': 900 }), '2026-10-01', false, plainFormat, true);
         assert.match(firstDayHtml, /明天開始顯示/);
         assert.match(firstDayHtml, /display: none/);
+        assert.doesNotMatch(firstDayHtml, /script_assetHistoryShare/, '沒有可比較的紀錄就不顯示炫耀');
+    });
+
+    test('畫面 HTML：基準是 0 算不出百分比時，退回平鋪的一句話、不顯示炫耀', () => {
+        const html = assetHistory.buildAssetHistoryHtml(daysOf({ '2026-09-30': 0, '2026-10-01': 50 }), '2026-10-01', true, plainFormat, true);
+        assert.match(html, /今天 \+50\s/);
+        assert.doesNotMatch(html, /script_assetHistoryShare/);
+    });
+});
+
+describe('每日盈虧趣味句子（移植自 MWITools 26.4.24）', () => {
+    const gain = { gapDays: 1, change: 300, previousTotal: 1000 };
+    const loss = { gapDays: 1, change: -300, previousTotal: 1000 };
+    const flat = { gapDays: 1, change: 0, previousTotal: 1000 };
+    const allLines = (dailyChange, isChinese) => Array.from({ length: 12 }, (_, index) => assetHistory.buildAssetShareMessage(dailyChange, plainFormat, isChinese, index));
+
+    test('賺、虧、持平各 12 句不重複，每句都帶金額和百分比', () => {
+        for (const isChinese of [true, false]) {
+            // 虧損句子有的寫「-300」、有的寫「虧 300」，金額只檢查數字本身
+            for (const [dailyChange, amountPattern, percentPattern] of [[gain, /300/, /30\.00%/], [loss, /300/, /-?30\.00%/], [flat, /\b0\b/, /0\.00%/]]) {
+                const lines = allLines(dailyChange, isChinese);
+                assert.equal(new Set(lines).size, 12);
+                for (const line of lines) {
+                    assert.match(line, amountPattern, line);
+                    assert.match(line, percentPattern, line);
+                }
+            }
+        }
+        assert.equal(assetHistory.buildAssetShareMessage(gain, plainFormat, true, 4), '敬今天的自己一杯：今天賺了 300，身家 +30.00%。');
+        assert.equal(assetHistory.buildAssetShareMessage(flat, plainFormat, true, 1), '今天盈虧 0，變化 0.00%，那咋了。');
+        assert.equal(assetHistory.buildAssetShareMessage(loss, plainFormat, false, 2), 'The math is not mathing: Today, -300 and -30.00%.');
+    });
+
+    test('賺錢只用賺錢的句子、虧錢只用虧錢的句子（看第一句的 emoji）', () => {
+        assert.match(assetHistory.buildAssetShareMessage(gain, plainFormat, true, 0), /^📈/);
+        assert.match(assetHistory.buildAssetShareMessage(loss, plainFormat, true, 0), /^📉/);
+        assert.match(assetHistory.buildAssetShareMessage(flat, plainFormat, true, 0), /^➖/);
+        assert.match(assetHistory.buildAssetShareMessage(loss, plainFormat, false, 0), /^📉 Financial canon event/);
+    });
+
+    test('中文句子全是繁體（沒有上游的簡體字）', () => {
+        const simplifiedCharacters = /[资产涨亏账钱这财赚态说时还进现层数变样带让]/;
+        for (const dailyChange of [gain, loss, flat]) {
+            for (const line of allLines(dailyChange, true)) assert.doesNotMatch(line, simplifiedCharacters, line);
+        }
+    });
+
+    test('中間沒開遊戲寫「近 N 天」；金額用兩位小數格式化', () => {
+        const millionFormat = (value, digits) => `${(value / 1e6).toFixed(digits)}M`;
+        const line = assetHistory.buildAssetShareMessage({ gapDays: 3, change: -194470000, previousTotal: 5947095000 }, millionFormat, true, 3);
+        assert.equal(line, '這次我繃住了：近 3 天虧 194.47M，資產 -3.27%。');
+        assert.match(assetHistory.buildAssetShareMessage({ ...gain, gapDays: 3 }, plainFormat, false, 1), /Over the last 3 days/);
+    });
+
+    test('算不出百分比（基準 0 或負數、金額不是數字）回傳 null', () => {
+        assert.equal(assetHistory.buildAssetShareMessage({ gapDays: 1, change: 50, previousTotal: 0 }, plainFormat, true, 0), null);
+        assert.equal(assetHistory.buildAssetShareMessage({ gapDays: 1, change: 50, previousTotal: -10 }, plainFormat, true, 0), null);
+        assert.equal(assetHistory.buildAssetShareMessage({ gapDays: 1, change: NaN, previousTotal: 10 }, plainFormat, true, 0), null);
+    });
+
+    test('同一天固定同一句、索引超出範圍或負數會繞回；沒給索引就隨機挑一句', () => {
+        assert.equal(assetHistory.getAssetShareTemplateIndex('2026-10-01'), assetHistory.getAssetShareTemplateIndex('2026-10-01'));
+        const indexes = new Set(['2026-10-01', '2026-10-02', '2026-10-03', '2026-10-04', '2026-10-05'].map(day => assetHistory.getAssetShareTemplateIndex(day) % 12));
+        assert.ok(indexes.size > 1, '不同天應該會換句子');
+        assert.equal(assetHistory.buildAssetShareMessage(gain, plainFormat, true, 16), assetHistory.buildAssetShareMessage(gain, plainFormat, true, 4));
+        assert.equal(assetHistory.buildAssetShareMessage(gain, plainFormat, true, -8), assetHistory.buildAssetShareMessage(gain, plainFormat, true, 4));
+        const profitLines = new Set(allLines(gain, true));
+        for (let attempt = 0; attempt < 20; attempt++) assert.ok(profitLines.has(assetHistory.buildAssetShareMessage(gain, plainFormat, true)));
     });
 });
 
@@ -127,6 +203,17 @@ describe('總資產與代幣', () => {
         '/shop_items/mixed': { itemHrid: '/items/griffin_leather', costs: [{ itemHrid: '/items/chimerical_token', count: 1 }, { itemHrid: '/items/coin', count: 1 }] }
     };
     const taskShopItemDetailMap = { '/task_shop_items/essence': { itemHrid: '/items/chimerical_essence', cost: { itemHrid: '/items/task_token', count: 2 } } };
+
+    test('加權市價：一邊沒掛單用另一邊；完全沒掛單（官方只給 p/v）是 0，不是 NaN 或負數', () => {
+        assert.equal(assetHistory.getWeightedMarketPrice([{ a: 110, b: 90 }]), 100);
+        assert.equal(assetHistory.getWeightedMarketPrice([{ a: -1, b: 9320 }]), 9320);
+        assert.equal(assetHistory.getWeightedMarketPrice([{ a: 5200, b: -1 }]), 5200);
+        // 實際遇到的資料：棉手套沒有掛單時只有最後成交價 p 和成交量 v，以前算出 NaN 讓房子分、總資產都變 NaN
+        assert.equal(assetHistory.getWeightedMarketPrice([{ p: 4352, v: 1 }]), 0);
+        assert.equal(assetHistory.getWeightedMarketPrice([{ a: -1, b: -1 }]), 0);
+        assert.equal(assetHistory.getMarketFairPrice({ marketData: { '/items/cotton_gloves': { 0: { p: 4352, v: 1 } } } }, '/items/cotton_gloves'), 0);
+        assert.equal(assetHistory.getMarketFairPrice({ marketData: { '/items/milk': { 0: { a: 98, b: 84, p: 84, v: 1822 } } } }, '/items/milk'), 91);
+    });
 
     test('代幣單價：只看單一代幣標價的品項，取最划算的', () => {
         assert.equal(assetHistory.getShopCurrencyValue('/items/chimerical_token', [shopItemDetailMap], marketAPIJson), 190);

@@ -4312,6 +4312,161 @@
         return isChinese ? `${periodText} ${amountText}，身家 ${percentText}` : `${periodText} ${amountText}, net worth ${percentText}`;
     }
 
+    // 每日盈虧的趣味句子（移植自 MWITools 26.4.24 的 buildAssetShareMessage，中文轉繁體）
+    // 賺、虧、持平各 12 句；templateIndex 決定用哪一句，沒給就隨機。基準不是正數（算不出百分比）回傳 null
+    function buildAssetShareMessage(dailyChange, formatNumber, isChinese, templateIndex) {
+        const percent = dailyChange?.previousTotal > 0 ? (dailyChange.change / dailyChange.previousTotal) * 100 : null;
+        if (!Number.isFinite(dailyChange?.change) || !Number.isFinite(percent)) {
+            return null;
+        }
+        const change = dailyChange.change;
+        const period =
+            dailyChange.gapDays > 1
+                ? isChinese
+                    ? `近 ${dailyChange.gapDays} 天`
+                    : `Over the last ${dailyChange.gapDays} days`
+                : isChinese
+                ? "今天"
+                : "Today";
+        const amount = formatNumber(Math.abs(change), 2);
+        const percentText = `${Math.abs(percent).toFixed(2)}%`;
+        const signedAmount = `${change > 0 ? "+" : change < 0 ? "-" : ""}${amount}`;
+        const signedPercent = `${percent > 0 ? "+" : ""}${percent.toFixed(2)}%`;
+        const zhProfitTemplates = [
+            () => `📈 ${period}資產含金量還在上升：+${amount}，漲幅 +${percentText}。`,
+            () => `來財，來：${period}進帳 ${amount}，總資產 +${percentText}。`,
+            () => `${period}收益 +${amount}，助我破鼎；資產再漲 ${percentText}。`,
+            () => `千百次練習只為這一刻：${period} +${amount}，資產 +${percentText}。`,
+            () => `敬今天的自己一杯：${period}賺了 ${amount}，身家 +${percentText}。`,
+            () => `${period}就這麼水靈靈地賺了 ${amount}，資產 +${percentText}。`,
+            () => `${period}財富曲線直接硬控全場：+${amount}，資產 +${percentText}。`,
+            () => `不知道，我的資產很曼妙：${period} +${amount}，身家 +${percentText}。`,
+            () => `資產敢這麼漲，膽子真是肥嘟嘟的啊：${period} +${amount}，+${percentText}。`,
+            () => `來杯好茶搖一搖，餘額跟著往上飄：${period} +${amount}，+${percentText}。`,
+            () => `中式 DNA 動了，先存錢：${period} +${amount}，資產 +${percentText}。`,
+            () => `這收益，大人真乃神人也：${period} +${amount}，資產 +${percentText}。`,
+        ];
+        const zhLossTemplates = [
+            () => `📉 這跌幅我要驗牌：${period} -${amount}，資產 -${percentText}。`,
+            () => `餘額進入奧德賽時期：${period} -${amount}，資產 -${percentText}。`,
+            () => `財富肉體還在線，精神已經下班：${period} -${amount}，-${percentText}。`,
+            () => `這次我繃住了：${period}虧 ${amount}，資產 -${percentText}。`,
+            () => `帳本像個草台班子：${period} -${amount}，身家 -${percentText}。`,
+            () => `一下虧出班味：${period} -${amount}，資產 -${percentText}。`,
+            () => `錢走得很有偷感：${period}少了 ${amount}，資產 -${percentText}。`,
+            () => `浪浪山小妖怪下山填坑：${period}虧 ${amount}，資產 -${percentText}。`,
+            () => `富婆哦？不講不講，${period}剛虧 ${amount}，身家 -${percentText}。`,
+            () => `參考文獻：${period}虧損 ${amount}，資產變化 -${percentText}。`,
+            () => `低山臭水遇至陰，帳戶一路向下：${period} -${amount}，-${percentText}。`,
+            () => `野生狗奶保質期永久，我的餘額不是：${period} -${amount}，-${percentText}。`,
+        ];
+        const zhNeutralTemplates = [
+            () => `➖ ${period}帳本鬆弛感拉滿：${signedAmount}，變化 ${signedPercent}。`,
+            () => `${period}盈虧 ${signedAmount}，變化 ${signedPercent}，那咋了。`,
+            () => `${period}資產 ${signedAmount}，變化 ${signedPercent}；如何呢，又能怎。`,
+            () => `持平基礎，穩得不基礎：${period} ${signedAmount}，${signedPercent}。`,
+            () => `財富進城辦事還沒回來：${period}盈虧 ${signedAmount}，變化 ${signedPercent}。`,
+            () => `帳本切換豆包型人格：${period} ${signedAmount}，情緒穩定在 ${signedPercent}。`,
+            () => `做完你的，做你的；資產先不做：${period} ${signedAmount}（${signedPercent}）。`,
+            () => `我們不說沒動，我們可以說：${period}資產穩得很具體，${signedAmount}（${signedPercent}）。`,
+            () => `牌沒有問題，資產也沒動：${period} ${signedAmount}（${signedPercent}）。`,
+            () => `城巴佬第一次看資產曲線：怎麼是一條直線？${period} ${signedAmount}（${signedPercent}）。`,
+            () => `數值沒變，情緒價值給滿：${period} ${signedAmount}，變化 ${signedPercent}。`,
+            () => `今日村咖特調：零漲跌。${period} ${signedAmount}（${signedPercent}）。`,
+        ];
+        const enProfitTemplates = [
+            () => `📈 POV: the balance finally popped off — ${period}, +${amount} and assets up ${percentText}.`,
+            () => `Big W for the balance: ${period}, +${amount} and +${percentText}.`,
+            () => `The portfolio understood the assignment: ${period}, +${amount} and +${percentText}.`,
+            () => `The grind ate and left no crumbs: ${period}, +${amount} and +${percentText}.`,
+            () => `Aura farming paid off: ${period} earned ${amount}, net worth up ${percentText}.`,
+            () => `Locked in, ledger edition: ${period}, +${amount}; assets up ${percentText}.`,
+            () => `The rent was due and the portfolio delivered: ${period}, +${amount} and +${percentText}.`,
+            () => `Let the portfolio cook: ${period}, +${amount}; assets up ${percentText}.`,
+            () => `Main-character balance energy: ${period}, +${amount} and +${percentText}.`,
+            () => `In my compounding era: ${period}, +${amount}; assets up ${percentText}.`,
+            () => `Chef's kiss for this balance: ${period}, +${amount} and +${percentText}.`,
+            () => `We love to see it: ${period}, +${amount}; assets up ${percentText}.`,
+        ];
+        const enLossTemplates = [
+            () => `📉 Financial canon event: ${period}, -${amount} and assets down ${percentText}.`,
+            () => `The portfolio is cooked: ${period}, -${amount} and -${percentText}.`,
+            () => `The math is not mathing: ${period}, -${amount} and -${percentText}.`,
+            () => `Caught the balance slipping in 4K: ${period}, -${amount} and -${percentText}.`,
+            () => `Portfolio skill issue: ${period}, -${amount}; down ${percentText}.`,
+            () => `Villain-origin-story numbers: ${period}, -${amount}; net worth down ${percentText}.`,
+            () => `Plot twist nobody ordered: ${period} lost ${amount}, down ${percentText}.`,
+            () => `That side quest had microtransactions: ${period}, -${amount} and -${percentText}.`,
+            () => `Critical aura loss: ${period}, -${amount}; net worth down ${percentText}.`,
+            () => `Entering the crash-out arc: ${period}, -${amount} and -${percentText}.`,
+            () => `Task failed successfully: ${period}, -${amount}; assets down ${percentText}.`,
+            () => `Chat, is this real? ${period} dropped ${amount}, down ${percentText}.`,
+        ];
+        const enNeutralTemplates = [
+            () => `➖ Very demure, very mindful, very unchanged: ${period}, P/L ${signedAmount}, change ${signedPercent}.`,
+            () => `The balance entered NPC idle animation: ${period}, P/L 0 and change ${signedPercent}.`,
+            () => `Portfolio loading screen: ${period}, P/L ${signedAmount}, change ${signedPercent}.`,
+            () => `No gains, no losses, just vibes: ${period}, ${signedAmount} (${signedPercent}).`,
+            () => `Standing on business, literally not moving: ${period}, ${signedAmount} (${signedPercent}).`,
+            () => `Zero lore progression: ${period}, P/L 0 and change ${signedPercent}.`,
+            () => `The chart is buffering: ${period}, ${signedAmount} and ${signedPercent}.`,
+            () => `The portfolio went to touch grass: ${period}, P/L 0 (${signedPercent}).`,
+            () => `Low-key the same balance: ${period}, ${signedAmount}; change ${signedPercent}.`,
+            () => `No thoughts, head empty, P/L zero: ${period}, ${signedAmount} (${signedPercent}).`,
+            () => `Not beating the flat-chart allegations: ${period}, ${signedAmount} (${signedPercent}).`,
+            () => `It's giving... absolutely no movement: ${period}, ${signedAmount} (${signedPercent}).`,
+        ];
+        const templates =
+            change === 0
+                ? isChinese
+                    ? zhNeutralTemplates
+                    : enNeutralTemplates
+                : change > 0
+                ? isChinese
+                    ? zhProfitTemplates
+                    : enProfitTemplates
+                : isChinese
+                ? zhLossTemplates
+                : enLossTemplates;
+        const index = Number.isInteger(templateIndex) ? templateIndex : Math.floor(Math.random() * templates.length);
+        return templates[((index % templates.length) + templates.length) % templates.length]();
+    }
+
+    // 同一天固定用同一句：畫面每 5 分鐘重繪、展開收合都不會換句子，隔天才換
+    function getAssetShareTemplateIndex(dayKey) {
+        let hash = 0;
+        for (const character of String(dayKey)) {
+            hash = (hash * 31 + character.charCodeAt(0)) % 1000003;
+        }
+        return hash;
+    }
+
+    // 把文字放進遊戲聊天輸入框（不送出，玩家自己按 Enter）；遊戲是 React 受控輸入框，要用原生 setter 加 input 事件才會更新
+    function pasteMessageToGameChat(message) {
+        const inputs = [
+            ...document.querySelectorAll(
+                'input[class*="Chat_chatInput"],input[placeholder*="輸入訊息"],input[placeholder*="输入消息"],input[placeholder*="message" i]'
+            ),
+        ];
+        const input = inputs.find((candidate) => candidate.getClientRects().length > 0) || inputs[0];
+        if (!input || !message) {
+            return null;
+        }
+        const view = input.ownerDocument?.defaultView || window;
+        const setValue = Object.getOwnPropertyDescriptor(view.HTMLInputElement.prototype, "value")?.set;
+        for (const value of ["", message]) {
+            if (setValue) {
+                setValue.call(input, value);
+            } else {
+                input.value = value;
+            }
+            input.dispatchEvent(new view.Event("input", { bubbles: true }));
+        }
+        input.focus();
+        input.setSelectionRange?.(message.length, message.length);
+        return input;
+    }
+
     function formatAssetHistoryDate(dayKey) {
         return dayKey.slice(5).replace("-", "/");
     }
@@ -4321,7 +4476,9 @@
         const dailyChange = getAssetDailyChange(days, todayDayKey);
         let summaryText;
         if (dailyChange) {
-            summaryText = buildAssetDailyChangeSentence(dailyChange, formatNumber, isChinese);
+            summaryText =
+                buildAssetShareMessage(dailyChange, formatNumber, isChinese, getAssetShareTemplateIndex(todayDayKey)) ||
+                buildAssetDailyChangeSentence(dailyChange, formatNumber, isChinese);
         } else if (days?.[todayDayKey]) {
             summaryText = isChinese ? "今日盈虧：明天開始顯示（今天是第一筆紀錄）" : "Today's change: available tomorrow (first record today)";
         } else {
@@ -4347,6 +4504,16 @@
                     : " (yesterday)";
             baselineText = `<div>${isChinese ? "比較基準：" : "Compared with: "}${formatAssetHistoryDate(dailyChange.previousDayKey)}${gapText}</div>`;
         }
+        // 「炫耀」：每按一次隨機挑一句放進聊天框（算不出百分比時沒有趣味句子，就不顯示）
+        const shareHtml =
+            dailyChange && buildAssetShareMessage(dailyChange, formatNumber, isChinese, 0)
+                ? `<div style="margin-top: 4px; font-size: 0.75rem;">
+                    <span id="script_assetHistoryShare" style="cursor: pointer; text-decoration: underline;" title="${
+                        isChinese ? "隨機產生一句今日盈虧放進聊天框，按 Enter 才會送出" : "Paste a random P/L line into chat; press Enter to send"
+                    }">${isChinese ? "炫耀到聊天框" : "Flex in chat"}</span>
+                    <span id="script_assetHistoryShareStatus" style="margin-left: 6px; opacity: 0.8;"></span>
+                </div>`
+                : "";
         const averageText =
             sevenDayAverage === null ? "-" : `${formatSignedAssetChange(sevenDayAverage, formatNumber)}${isChinese ? " / 天" : " / day"}`;
         return `<div style="cursor: pointer; font-weight: bold;" id="script_assetHistoryToggle">
@@ -4363,6 +4530,7 @@
                     </tr>
                     ${rowHtmls.join("")}
                 </table>
+                ${shareHtml}
                 <div id="script_assetHistoryClear" style="cursor: pointer; text-decoration: underline; margin-top: 4px; font-size: 0.75rem;">
                     ${isChinese ? "清除這個角色的資產紀錄" : "Clear this character's asset history"}
                 </div>
@@ -4424,6 +4592,12 @@
         if (!currentCharacterId || characterId !== currentCharacterId) {
             return;
         }
+        // 任何一項估價出錯（NaN）就不寫：JSON 會把 NaN 存成 null，當天的盈虧整天都算不出來。
+        // 不更新 lastAssetSnapshotDayKey，定時刷新下一輪會再試一次
+        if (!Number.isFinite(snapshot?.total)) {
+            console.warn("MWITools saveAssetSnapshot: 總資產不是有效數字，這次不寫進每日紀錄", snapshot);
+            return;
+        }
         const dayKey = getAssetHistoryDayKey(new Date());
         writeAssetHistory(recordAssetSnapshot(readAssetHistory(), currentCharacterId, dayKey, snapshot));
         lastAssetSnapshotDayKey = dayKey;
@@ -4481,6 +4655,28 @@
         container.innerHTML = buildAssetHistoryHtml(days, getAssetHistoryDayKey(new Date()), isAssetHistoryExpanded, numberFormatter, isZH);
         container.querySelector("#script_assetHistoryToggle")?.addEventListener("click", toggleAssetHistory);
         container.querySelector("#script_assetHistoryClear")?.addEventListener("click", clearCurrentCharacterAssetHistory);
+        container.querySelector("#script_assetHistoryShare")?.addEventListener("click", shareAssetDailyChangeToChat);
+    }
+
+    function shareAssetDailyChangeToChat() {
+        const days = readAssetHistory().roles[currentCharacterId]?.days || {};
+        const dailyChange = getAssetDailyChange(days, getAssetHistoryDayKey(new Date()));
+        const message = dailyChange ? buildAssetShareMessage(dailyChange, numberFormatter, isZH) : null;
+        const input = message ? pasteMessageToGameChat(message) : null;
+        const status = document.getElementById("script_assetHistoryShareStatus");
+        if (status) {
+            status.textContent = !message
+                ? isZH
+                    ? "還沒有可比較的紀錄"
+                    : "No comparable record yet"
+                : input
+                ? isZH
+                    ? "已放入聊天框，按 Enter 送出"
+                    : "Pasted into chat; press Enter to send"
+                : isZH
+                ? "找不到聊天框，請先展開聊天"
+                : "Chat input not found; open chat first";
+        }
     }
 
     function toggleAssetHistory() {
@@ -4973,17 +5169,20 @@
         return cost;
     }
 
+    // 一邊沒掛單（-1）就用另一邊；兩邊都沒有就是 0（同上游 MWITools 的 ask || bid || 0）
+    // 官方市場資料在完全沒掛單時只給 { p, v }（例如棉手套），以前直接拿 undefined 計算變成 NaN，
+    // 連帶房子分、戰力打造分、總資產與當天的每日盈虧紀錄都壞掉
     function getWeightedMarketPrice(marketPrices, ratio = 0.5) {
-        let ask = marketPrices[0].a;
-        let bid = marketPrices[0].b;
-        if (ask > 0 && bid < 0) {
-            bid = ask;
-        }
-        if (bid > 0 && ask < 0) {
+        const toListedPrice = (value) => (Number.isFinite(value) && value > 0 ? value : 0);
+        let ask = toListedPrice(marketPrices?.[0]?.a);
+        let bid = toListedPrice(marketPrices?.[0]?.b);
+        if (!ask) {
             ask = bid;
         }
-        const weightedPrice = ask * ratio + bid * (1 - ratio);
-        return weightedPrice;
+        if (!bid) {
+            bid = ask;
+        }
+        return ask * ratio + bid * (1 - ratio);
     }
 
     // 技能价格计算
