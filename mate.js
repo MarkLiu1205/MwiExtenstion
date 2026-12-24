@@ -2240,6 +2240,13 @@
             }
         }
  
+        // 底下若已有別的腳本包裝(例如 mwiCombat),它的建構子會直接回傳原生 socket,
+        // 不會掛上本類別的 prototype,於是 socket instanceof WebSocket 變成 false,
+        // mooket2 / maze 靠這個判斷遊戲連線,會收不到任何即時訊息。改成只要是原生 socket 就算。
+        Object.defineProperty(MarketMateWebSocket, Symbol.hasInstance, {
+            value: (candidate) => Object.prototype.isPrototypeOf.call(nativeWebSocket.prototype, candidate)
+        });
+
         try {
             hub.constructor = MarketMateWebSocket;
             PAGE_WINDOW.__mwiMM_origDataGetter = originalGetter;
