@@ -1274,7 +1274,78 @@
         "/items/expert_tea_crate": "\u4e13\u5bb6\u8336\u53f6\u7bb1",
         "/items/basic_coffee_crate": "\u57fa\u7840\u5496\u5561\u7bb1",
         "/items/advanced_coffee_crate": "\u8fdb\u9636\u5496\u5561\u7bb1",
-        "/items/expert_coffee_crate": "\u4e13\u5bb6\u5496\u5561\u7bb1"
+        "/items/expert_coffee_crate": "\u4e13\u5bb6\u5496\u5561\u7bb1",
+        "/items/constellation_token": "\u661f\u5ea7\u4ee3\u5e01",
+        "/items/guild_token": "\u516c\u4f1a\u4ee3\u5e01",
+        "/items/green_guild_credit": "\u7eff\u8272\u516c\u4f1a\u4fe1\u7528\u70b9",
+        "/items/brown_guild_credit": "\u68d5\u8272\u516c\u4f1a\u4fe1\u7528\u70b9",
+        "/items/white_guild_credit": "\u767d\u8272\u516c\u4f1a\u4fe1\u7528\u70b9",
+        "/items/blue_guild_credit": "\u84dd\u8272\u516c\u4f1a\u4fe1\u7528\u70b9",
+        "/items/purple_guild_credit": "\u7d2b\u8272\u516c\u4f1a\u4fe1\u7528\u70b9",
+        "/items/red_guild_credit": "\u7ea2\u8272\u516c\u4f1a\u4fe1\u7528\u70b9",
+        "/items/silver_guild_credit": "\u94f6\u8272\u516c\u4f1a\u4fe1\u7528\u70b9",
+        "/items/gold_guild_credit": "\u91d1\u8272\u516c\u4f1a\u4fe1\u7528\u70b9",
+        "/items/constellation_chest": "\u661f\u5ea7\u5b9d\u7bb1",
+        "/items/constellation_refinement_chest": "\u661f\u5ea7\u7cbe\u70bc\u5b9d\u7bb1",
+        "/items/dragon_key_fragment": "\u5de8\u9f99\u94a5\u5319\u788e\u7247",
+        "/items/constellation_entry_key": "\u661f\u5ea7\u94a5\u5319",
+        "/items/constellation_chest_key": "\u661f\u5ea7\u5b9d\u7bb1\u94a5\u5319",
+        "/items/dragon_scale_coffee": "\u9f99\u9cde\u5496\u5561",
+        "/items/taurus_slasher": "\u91d1\u725b\u5173\u5200",
+        "/items/taurus_slasher_refined": "\u91d1\u725b\u5173\u5200 \u2605",
+        "/items/explorers_watch": "\u63a2\u7d22\u5bb6\u624b\u73af",
+        "/items/explorers_watch_refined": "\u63a2\u7d22\u5bb6\u624b\u73af \u2605",
+        "/items/orions_shield": "\u730e\u6237\u76fe",
+        "/items/orions_shield_refined": "\u730e\u6237\u76fe \u2605",
+        "/items/explorers_hat": "\u63a2\u7d22\u5bb6\u5e3d",
+        "/items/explorers_hat_refined": "\u63a2\u7d22\u5bb6\u5e3d \u2605",
+        "/items/explorers_gloves": "\u63a2\u7d22\u5bb6\u624b\u5957",
+        "/items/explorers_gloves_refined": "\u63a2\u7d22\u5bb6\u624b\u5957 \u2605",
+        "/items/gemini_gloves": "\u53cc\u5b50\u624b\u5957",
+        "/items/gemini_gloves_refined": "\u53cc\u5b50\u624b\u5957 \u2605",
+        "/items/explorers_boots": "\u63a2\u7d22\u5bb6\u9774",
+        "/items/explorers_boots_refined": "\u63a2\u7d22\u5bb6\u9774 \u2605",
+        "/items/talisman_belt": "\u7b26\u77f3\u8170\u5e26",
+        "/items/dragon_belt": "\u5de8\u9f99\u8170\u5e26",
+        "/items/orions_belt": "\u730e\u6237\u8170\u5e26",
+        "/items/orions_belt_refined": "\u730e\u6237\u8170\u5e26 \u2605",
+        "/items/eternal_milk": "\u6c38\u6052\u725b\u5976",
+        "/items/eternal_cheese": "\u6c38\u6052\u5976\u916a",
+        "/items/ancient_log": "\u8fdc\u53e4\u539f\u6728",
+        "/items/ancient_lumber": "\u8fdc\u53e4\u6728\u677f",
+        "/items/dragon_hide": "\u9f99\u76ae",
+        "/items/dragon_leather": "\u9f99\u76ae\u9769",
+        "/items/ethereal_fiber": "\u7a7a\u7075\u7ea4\u7ef4",
+        "/items/ethereal_fabric": "\u7a7a\u7075\u5e03\u6599",
+        "/items/dragon_scale": "\u9f99\u9cde",
+        "/items/dragon_claw": "\u9f99\u722a",
+        "/items/elder_eye": "\u8fdc\u53e4\u5de8\u9f99\u4e4b\u773c",
+        "/items/gemini_sigil": "\u53cc\u5b50\u5370\u8bb0",
+        "/items/orions_light": "\u730e\u6237\u4e4b\u5149",
+        "/items/orions_star": "\u730e\u6237\u4e4b\u661f",
+        "/items/dracos_eye": "\u5929\u9f99\u4e4b\u773c",
+        "/items/taurus_horn": "\u91d1\u725b\u4e4b\u89d2",
+        "/items/constellation_refinement_shard": "\u661f\u5ea7\u7cbe\u70bc\u788e\u7247",
+        "/items/explorers_compass": "\u63a2\u7d22\u5bb6\u7f57\u76d8",
+        "/items/constellation_essence": "\u661f\u5ea7\u7cbe\u534e",
+        "/items/basic_talisman_core": "\u57fa\u7840\u7b26\u77f3\u6838\u5fc3",
+        "/items/advanced_talisman_core": "\u9ad8\u7ea7\u7b26\u77f3\u6838\u5fc3",
+        "/items/expert_talisman_core": "\u4e13\u5bb6\u7b26\u77f3\u6838\u5fc3",
+        "/items/creation_rune": "\u521b\u9020\u7b26\u6587",
+        "/items/change_rune": "\u53d8\u5316\u7b26\u6587",
+        "/items/destruction_rune": "\u6bc1\u706d\u7b26\u6587",
+        "/items/power_rune": "\u529b\u91cf\u7b26\u6587",
+        "/items/chaos_rune": "\u6df7\u6c8c\u7b26\u6587",
+        "/items/purity_rune": "\u7eaf\u51c0\u7b26\u6587",
+        "/items/balance_rune": "\u5e73\u8861\u7b26\u6587",
+        "/items/infinity_rune": "\u65e0\u9650\u7b26\u6587",
+        "/items/reshaping_orb": "\u91cd\u5851\u7075\u73e0",
+        "/items/reforging_orb": "\u91cd\u94f8\u7075\u73e0",
+        "/items/focus_orb": "\u4e13\u6ce8\u7075\u73e0",
+        "/items/mutation_orb": "\u7a81\u53d8\u7075\u73e0",
+        "/items/exchange_orb": "\u7f6e\u6362\u7075\u73e0",
+        "/items/attunement_orb": "\u8c03\u8c10\u7075\u73e0",
+        "/items/binding_orb": "\u9501\u5b9a\u7075\u73e0"
     };
 
     const ZHActionNames = {
@@ -2037,7 +2108,50 @@
         "/actions/combat/enchanted_fortress": "\u79d8\u6cd5\u8981\u585e",
         "/actions/combat/pirate_cove": "\u6d77\u76d7\u57fa\u5730",
         "/actions/labyrinth/explore": "\u63a2\u7d22\u8ff7\u5bab",
-        "/actions/special/party_ready": "\u961f\u4f0d\u51c6\u5907\u5c31\u7eea"
+        "/actions/special/party_ready": "\u961f\u4f0d\u51c6\u5907\u5c31\u7eea",
+        "/actions/milking/eternal_holy_cow": "\u6c38\u6052\u795e\u5723\u5976\u725b",
+        "/actions/foraging/ethereal_radiant_fiber": "\u7a7a\u7075\u5149\u8f89\u7ea4\u7ef4",
+        "/actions/woodcutting/ancient_arcane_tree": "\u8fdc\u53e4\u5965\u79d8\u6811",
+        "/actions/cheesesmithing/taurus_slasher": "\u91d1\u725b\u5173\u5200",
+        "/actions/cheesesmithing/eternal_cheese": "\u6c38\u6052\u5976\u916a",
+        "/actions/cheesesmithing/taurus_slasher_refined": "\u91d1\u725b\u5173\u5200 \u2605",
+        "/actions/crafting/orions_shield": "\u730e\u6237\u76fe",
+        "/actions/crafting/ancient_lumber": "\u8fdc\u53e4\u6728\u677f",
+        "/actions/crafting/basic_talisman_core": "\u57fa\u7840\u7b26\u77f3\u6838\u5fc3",
+        "/actions/crafting/reshaping_orb": "\u91cd\u5851\u7075\u73e0",
+        "/actions/crafting/constellation_entry_key": "\u661f\u5ea7\u94a5\u5319",
+        "/actions/crafting/constellation_chest_key": "\u661f\u5ea7\u5b9d\u7bb1\u94a5\u5319",
+        "/actions/crafting/explorers_watch": "\u63a2\u7d22\u5bb6\u624b\u73af",
+        "/actions/crafting/reforging_orb": "\u91cd\u94f8\u7075\u73e0",
+        "/actions/crafting/focus_orb": "\u4e13\u6ce8\u7075\u73e0",
+        "/actions/crafting/orions_shield_refined": "\u730e\u6237\u76fe \u2605",
+        "/actions/crafting/advanced_talisman_core": "\u9ad8\u7ea7\u7b26\u77f3\u6838\u5fc3",
+        "/actions/crafting/mutation_orb": "\u7a81\u53d8\u7075\u73e0",
+        "/actions/crafting/exchange_orb": "\u7f6e\u6362\u7075\u73e0",
+        "/actions/crafting/expert_talisman_core": "\u4e13\u5bb6\u7b26\u77f3\u6838\u5fc3",
+        "/actions/crafting/attunement_orb": "\u8c03\u8c10\u7075\u73e0",
+        "/actions/crafting/explorers_watch_refined": "\u63a2\u7d22\u5bb6\u624b\u73af \u2605",
+        "/actions/crafting/binding_orb": "\u9501\u5b9a\u7075\u73e0",
+        "/actions/tailoring/gemini_gloves": "\u53cc\u5b50\u624b\u5957",
+        "/actions/tailoring/dragon_leather": "\u9f99\u76ae\u9769",
+        "/actions/tailoring/ethereal_fabric": "\u7a7a\u7075\u5e03\u6599",
+        "/actions/tailoring/explorers_boots": "\u63a2\u7d22\u5bb6\u9774",
+        "/actions/tailoring/explorers_hat": "\u63a2\u7d22\u5bb6\u5e3d",
+        "/actions/tailoring/explorers_gloves": "\u63a2\u7d22\u5bb6\u624b\u5957",
+        "/actions/tailoring/talisman_belt": "\u7b26\u77f3\u8170\u5e26",
+        "/actions/tailoring/gemini_gloves_refined": "\u53cc\u5b50\u624b\u5957 \u2605",
+        "/actions/tailoring/dragon_belt": "\u5de8\u9f99\u8170\u5e26",
+        "/actions/tailoring/explorers_boots_refined": "\u63a2\u7d22\u5bb6\u9774 \u2605",
+        "/actions/tailoring/explorers_hat_refined": "\u63a2\u7d22\u5bb6\u5e3d \u2605",
+        "/actions/tailoring/explorers_gloves_refined": "\u63a2\u7d22\u5bb6\u624b\u5957 \u2605",
+        "/actions/tailoring/orions_belt": "\u730e\u6237\u8170\u5e26",
+        "/actions/tailoring/orions_belt_refined": "\u730e\u6237\u8170\u5e26 \u2605",
+        "/actions/brewing/dragon_scale_coffee": "\u9f99\u9cde\u5496\u5561",
+        "/actions/combat/frostfire_dragon": "\u51b0\u706b\u9f99",
+        "/actions/combat/evergreen_dragon": "\u5e38\u9752\u9f99",
+        "/actions/combat/sky_dragon": "\u5929\u7a7a\u9f99",
+        "/actions/combat/dragon_planet": "\u5de8\u9f99\u661f\u7403",
+        "/actions/combat/constellation_temple": "\u661f\u5ea7\u795e\u6bbf"
     };
 
     const ZHOthersDic = {
@@ -2188,6 +2302,26 @@
         "/abilities/critical_aura": "\u66b4\u51fb\u5149\u73af",
         "/abilities/mystic_aura": "\u5143\u7d20\u5149\u73af",
         "/abilities/promote": "\u664b\u5347",
+        "/monsters/trial_hedgehog": "\u8bd5\u70bc\u523a\u732c",
+        "/monsters/trial_jellyfish": "\u8bd5\u70bc\u6c34\u6bcd",
+        "/monsters/elder_dragon": "\u8fdc\u53e4\u5de8\u9f99",
+        "/monsters/draco": "\u5929\u9f99\u5ea7",
+        "/monsters/trial_chameleon": "\u8bd5\u70bc\u53d8\u8272\u9f99",
+        "/monsters/evergreen_dragon": "\u5e38\u9752\u9f99",
+        "/monsters/frostfire_dragon": "\u51b0\u706b\u9f99",
+        "/monsters/trial_beetle": "\u8bd5\u70bc\u7532\u866b",
+        "/monsters/trial_dragonfly": "\u8bd5\u70bc\u873b\u8713",
+        "/monsters/trial_wasp": "\u8bd5\u70bc\u9ec4\u8702",
+        "/monsters/trial_firefly": "\u8bd5\u70bc\u8424\u706b\u866b",
+        "/monsters/gemini": "\u53cc\u5b50\u5ea7",
+        "/monsters/trial_badger": "\u8bd5\u70bc\u737e",
+        "/monsters/leo": "\u72ee\u5b50\u5ea7",
+        "/monsters/orion": "\u730e\u6237\u5ea7",
+        "/monsters/pegasus": "\u98de\u9a6c\u5ea7",
+        "/monsters/sky_dragon": "\u5929\u7a7a\u9f99",
+        "/monsters/taurus": "\u91d1\u725b\u5ea7",
+        "/abilities/dragonbreath": "\u9f99\u606f",
+        "/abilities/meteor_shower": "\u6d41\u661f\u96e8"
     };
 
     function inverseKV(obj) {
@@ -3629,6 +3763,121 @@
         "/abilities/critical_aura": "暴擊光環",
         "/abilities/mystic_aura": "元素光環",
         "/abilities/promote": "晉升",
+        "/items/constellation_token": "星座代幣",
+        "/items/guild_token": "公會代幣",
+        "/items/green_guild_credit": "綠色公會信用點",
+        "/items/brown_guild_credit": "棕色公會信用點",
+        "/items/white_guild_credit": "白色公會信用點",
+        "/items/blue_guild_credit": "藍色公會信用點",
+        "/items/purple_guild_credit": "紫色公會信用點",
+        "/items/red_guild_credit": "紅色公會信用點",
+        "/items/silver_guild_credit": "銀色公會信用點",
+        "/items/gold_guild_credit": "金色公會信用點",
+        "/items/constellation_chest": "星座寶箱",
+        "/items/constellation_refinement_chest": "星座精煉寶箱",
+        "/items/dragon_key_fragment": "巨龍鑰匙碎片",
+        "/items/constellation_entry_key": "星座鑰匙",
+        "/items/constellation_chest_key": "星座寶箱鑰匙",
+        "/items/dragon_scale_coffee": "龍鱗咖啡",
+        "/items/taurus_slasher": "金牛關刀",
+        "/items/taurus_slasher_refined": "金牛關刀 ★",
+        "/items/explorers_watch": "探索家手環",
+        "/items/explorers_watch_refined": "探索家手環 ★",
+        "/items/orions_shield": "獵戶盾",
+        "/items/orions_shield_refined": "獵戶盾 ★",
+        "/items/gemini_gloves": "雙子手套",
+        "/items/gemini_gloves_refined": "雙子手套 ★",
+        "/items/talisman_belt": "符石腰帶",
+        "/items/dragon_belt": "巨龍腰帶",
+        "/items/orions_belt": "獵戶腰帶",
+        "/items/orions_belt_refined": "獵戶腰帶 ★",
+        "/items/eternal_milk": "永恆牛奶",
+        "/items/eternal_cheese": "永恆乳酪",
+        "/items/ancient_log": "遠古原木",
+        "/items/ancient_lumber": "遠古木板",
+        "/items/dragon_hide": "龍皮",
+        "/items/dragon_leather": "龍皮革",
+        "/items/ethereal_fiber": "空靈纖維",
+        "/items/ethereal_fabric": "空靈布料",
+        "/items/dragon_scale": "龍鱗",
+        "/items/dragon_claw": "龍爪",
+        "/items/elder_eye": "遠古巨龍之眼",
+        "/items/gemini_sigil": "雙子印記",
+        "/items/orions_light": "獵戶之光",
+        "/items/orions_star": "獵戶之星",
+        "/items/dracos_eye": "天龍之眼",
+        "/items/constellation_refinement_shard": "星座精煉碎片",
+        "/items/explorers_compass": "探索家羅盤",
+        "/items/constellation_essence": "星座精華",
+        "/items/basic_talisman_core": "基礎符石核心",
+        "/items/advanced_talisman_core": "高階符石核心",
+        "/items/expert_talisman_core": "專家符石核心",
+        "/items/creation_rune": "創造符文",
+        "/items/change_rune": "變化符文",
+        "/items/destruction_rune": "毀滅符文",
+        "/items/purity_rune": "純淨符文",
+        "/items/infinity_rune": "無限符文",
+        "/items/reshaping_orb": "重塑靈珠",
+        "/items/reforging_orb": "重鑄靈珠",
+        "/items/focus_orb": "專注靈珠",
+        "/items/mutation_orb": "突變靈珠",
+        "/items/exchange_orb": "置換靈珠",
+        "/items/attunement_orb": "調諧靈珠",
+        "/items/binding_orb": "鎖定靈珠",
+        "/actions/milking/eternal_holy_cow": "永恆神聖奶牛",
+        "/actions/foraging/ethereal_radiant_fiber": "空靈光輝纖維",
+        "/actions/woodcutting/ancient_arcane_tree": "遠古奧秘樹",
+        "/actions/cheesesmithing/taurus_slasher": "金牛關刀",
+        "/actions/cheesesmithing/eternal_cheese": "永恆乳酪",
+        "/actions/cheesesmithing/taurus_slasher_refined": "金牛關刀 ★",
+        "/actions/crafting/orions_shield": "獵戶盾",
+        "/actions/crafting/ancient_lumber": "遠古木板",
+        "/actions/crafting/basic_talisman_core": "基礎符石核心",
+        "/actions/crafting/reshaping_orb": "重塑靈珠",
+        "/actions/crafting/constellation_entry_key": "星座鑰匙",
+        "/actions/crafting/constellation_chest_key": "星座寶箱鑰匙",
+        "/actions/crafting/explorers_watch": "探索家手環",
+        "/actions/crafting/reforging_orb": "重鑄靈珠",
+        "/actions/crafting/focus_orb": "專注靈珠",
+        "/actions/crafting/orions_shield_refined": "獵戶盾 ★",
+        "/actions/crafting/advanced_talisman_core": "高階符石核心",
+        "/actions/crafting/mutation_orb": "突變靈珠",
+        "/actions/crafting/exchange_orb": "置換靈珠",
+        "/actions/crafting/expert_talisman_core": "專家符石核心",
+        "/actions/crafting/attunement_orb": "調諧靈珠",
+        "/actions/crafting/explorers_watch_refined": "探索家手環 ★",
+        "/actions/crafting/binding_orb": "鎖定靈珠",
+        "/actions/tailoring/gemini_gloves": "雙子手套",
+        "/actions/tailoring/dragon_leather": "龍皮革",
+        "/actions/tailoring/ethereal_fabric": "空靈布料",
+        "/actions/tailoring/talisman_belt": "符石腰帶",
+        "/actions/tailoring/gemini_gloves_refined": "雙子手套 ★",
+        "/actions/tailoring/dragon_belt": "巨龍腰帶",
+        "/actions/tailoring/orions_belt": "獵戶腰帶",
+        "/actions/tailoring/orions_belt_refined": "獵戶腰帶 ★",
+        "/actions/brewing/dragon_scale_coffee": "龍鱗咖啡",
+        "/actions/combat/frostfire_dragon": "冰火龍",
+        "/actions/combat/evergreen_dragon": "常青龍",
+        "/actions/combat/sky_dragon": "天空龍",
+        "/actions/combat/dragon_planet": "巨龍星球",
+        "/monsters/draco": "天龍座",
+        "/monsters/elder_dragon": "遠古巨龍",
+        "/monsters/evergreen_dragon": "常青龍",
+        "/monsters/frostfire_dragon": "冰火龍",
+        "/monsters/gemini": "雙子座",
+        "/monsters/leo": "獅子座",
+        "/monsters/orion": "獵戶座",
+        "/monsters/pegasus": "飛馬座",
+        "/monsters/sky_dragon": "天空龍",
+        "/monsters/trial_badger": "試煉獾",
+        "/monsters/trial_beetle": "試煉甲蟲",
+        "/monsters/trial_chameleon": "試煉變色龍",
+        "/monsters/trial_dragonfly": "試煉蜻蜓",
+        "/monsters/trial_firefly": "試煉螢火蟲",
+        "/monsters/trial_hedgehog": "試煉刺蝟",
+        "/monsters/trial_jellyfish": "試煉水母",
+        "/monsters/trial_wasp": "試煉黃蜂",
+        "/abilities/dragonbreath": "龍息"
     };
     for (const [hrid, aliasName] of Object.entries(ZH_TRADITIONAL_ALIAS_MAP)) {
         if (ZHItemNames[hrid] !== undefined) ZHToItemHridMap[aliasName] = hrid;
@@ -3684,6 +3933,7 @@
     let initData_characterItems = null;
     let initData_combatAbilities = null;
     let initData_characterHouseRoomMap = null;
+    let initData_noncombatStats = null;
     let initData_actionTypeDrinkSlotsMap = null;
     let initData_actionDetailMap = null;
     let initData_levelExperienceTable = null;
@@ -3779,6 +4029,7 @@
             initData_characterSkills = obj.characterSkills;
             initData_characterItems = obj.characterItems;
             initData_characterHouseRoomMap = obj.characterHouseRoomMap;
+            initData_noncombatStats = obj.noncombatStats;
             initData_actionTypeDrinkSlotsMap = obj.actionTypeDrinkSlotsMap;
             initData_characterAbilities = obj.characterAbilities;
             initData_myMarketListings = obj.myMarketListings;
@@ -3889,6 +4140,8 @@
             if (settingsMap.battlePanel.isTrue) {
                 handleBattleSummary(obj);
             }
+        } else if (obj && obj.type === "character_stats_updated") {
+            if (obj.noncombatStats) initData_noncombatStats = obj.noncombatStats;
         } else if (obj && obj.type === "items_updated" && obj.endCharacterItems) {
             initData_characterItems = mergeCharacterItems(initData_characterItems, obj.endCharacterItems);
             isAssetSnapshotDirty = true;
@@ -4079,7 +4332,7 @@
     const ASSET_HISTORY_STORAGE_KEY = "MWITools_assetHistory_v1";
     const ASSET_HISTORY_DISPLAY_DAYS = 14;
     const ASSET_SNAPSHOT_REFRESH_INTERVAL_MS = 5 * 60 * 1000;
-    const DUNGEON_TOKEN_HRIDS = ["/items/chimerical_token", "/items/sinister_token", "/items/enchanted_token", "/items/pirate_token"];
+    const DUNGEON_TOKEN_HRIDS = ["/items/chimerical_token", "/items/sinister_token", "/items/enchanted_token", "/items/pirate_token", "/items/constellation_token"];
     const TASK_TOKEN_HRID = "/items/task_token";
     let lastFixedAssetValues = null; // 房子/技能書很少變：登入時算一次，定時刷新沿用
     let assetTokenUnitValues = {};
@@ -5684,18 +5937,6 @@
     document.addEventListener("dblclick", handleInventoryMarketDoubleClick, true);
     document.addEventListener("contextmenu", handleInventoryLootContextMenu, true);
 
-    const actionHridToToolsSpeedBuffNamesMap = {
-        "/action_types/brewing": "brewingSpeed",
-        "/action_types/cheesesmithing": "cheesesmithingSpeed",
-        "/action_types/cooking": "cookingSpeed",
-        "/action_types/crafting": "craftingSpeed",
-        "/action_types/foraging": "foragingSpeed",
-        "/action_types/milking": "milkingSpeed",
-        "/action_types/tailoring": "tailoringSpeed",
-        "/action_types/woodcutting": "woodcuttingSpeed",
-        "/action_types/alchemy": "alchemySpeed",
-    };
-
     const actionHridToHouseNamesMap = {
         "/action_types/brewing": "/house_rooms/brewery",
         "/action_types/cheesesmithing": "/house_rooms/forge",
@@ -5708,75 +5949,19 @@
         "/action_types/alchemy": "/house_rooms/laboratory",
     };
 
-    const itemEnhanceLevelToBuffBonusMap = {
-        0: 0,
-        1: 2,
-        2: 4.2,
-        3: 6.6,
-        4: 9.2,
-        5: 12,
-        6: 15,
-        7: 18.2,
-        8: 21.6,
-        9: 25.2,
-        10: 29,
-        11: 33.4,
-        12: 38.4,
-        13: 44,
-        14: 50.2,
-        15: 57,
-        16: 64.4,
-        17: 72.4,
-        18: 81,
-        19: 90.2,
-        20: 100,
-    };
+    // 裝備給這個專業的加成（%）。直接用遊戲算好的合計，裝備、強化等級、符石都在裡面
+    function getNoncombatStatPercent(actionHrid, statSuffix) {
+        const skillName = initData_actionDetailMap[actionHrid].type.replace("/action_types/", "");
+        const total = (initData_noncombatStats?.[`skilling${statSuffix}`] || 0) + (initData_noncombatStats?.[`${skillName}${statSuffix}`] || 0);
+        return Number(total * 100).toFixed(1);
+    }
 
     function getToolsSpeedBuffByActionHrid(actionHrid) {
-        let totalBuff = 0;
-        for (const item of initData_characterItems) {
-            if (item.itemLocationHrid.includes("_tool")) {
-                const buffName = actionHridToToolsSpeedBuffNamesMap[initData_actionDetailMap[actionHrid].type];
-                const enhanceBonus = 1 + itemEnhanceLevelToBuffBonusMap[item.enhancementLevel] / 100;
-                const buff = initData_itemDetailMap[item.itemHrid].equipmentDetail.noncombatStats[buffName] || 0;
-                totalBuff += buff * enhanceBonus;
-            }
-        }
-        return Number(totalBuff * 100).toFixed(1);
+        return getNoncombatStatPercent(actionHrid, "Speed");
     }
 
     function getItemEffiBuffByActionHrid(actionHrid) {
-        let buff = 0;
-        const propertyName = initData_actionDetailMap[actionHrid].type.replace("/action_types/", "") + "Efficiency";
-        for (const item of initData_characterItems) {
-            if (item.itemLocationHrid === "/item_locations/inventory") {
-                continue;
-            }
-            const itemDetail = initData_itemDetailMap[item.itemHrid];
-
-            const specificStat = itemDetail?.equipmentDetail?.noncombatStats[propertyName];
-            if (specificStat && specificStat > 0) {
-                let enhanceBonus = 1;
-                if (item.itemLocationHrid.includes("earrings") || item.itemLocationHrid.includes("ring") || item.itemLocationHrid.includes("neck")) {
-                    enhanceBonus = 1 + (itemEnhanceLevelToBuffBonusMap[item.enhancementLevel] * 5) / 100;
-                } else {
-                    enhanceBonus = 1 + itemEnhanceLevelToBuffBonusMap[item.enhancementLevel] / 100;
-                }
-                buff += specificStat * enhanceBonus;
-            }
-
-            const skillingStat = itemDetail?.equipmentDetail?.noncombatStats["skillingEfficiency"];
-            if (skillingStat && skillingStat > 0) {
-                let enhanceBonus = 1;
-                if (item.itemLocationHrid.includes("earrings") || item.itemLocationHrid.includes("ring") || item.itemLocationHrid.includes("neck")) {
-                    enhanceBonus = 1 + (itemEnhanceLevelToBuffBonusMap[item.enhancementLevel] * 5) / 100;
-                } else {
-                    enhanceBonus = 1 + itemEnhanceLevelToBuffBonusMap[item.enhancementLevel] / 100;
-                }
-                buff += skillingStat * enhanceBonus;
-            }
-        }
-        return Number(buff * 100).toFixed(1);
+        return getNoncombatStatPercent(actionHrid, "Efficiency");
     }
 
     function getHousesEffBuffByActionHrid(actionHrid) {
@@ -6537,10 +6722,9 @@
                 )} (+${Number((effBuff - 1) * 100).toFixed(1)}%${isZH ? "效率" : " eff"})</div>`
             );
 
-        // 显示Foraging最后一个图综合收益
+        // 掉落不只一種的採集動作顯示綜合收益（採摘整區、100 級的擠奶 / 伐木 / 採摘）
         if (panel.querySelector("div.SkillActionDetail_dropTable__3ViVp").children.length > 1 && settingsMap.actionPanel_foragingTotal.isTrue) {
             const marketJson = await fetchMarketJSON();
-            const actionHrid = "/actions/foraging/" + actionName.toLowerCase().replaceAll(" ", "_");
 
             // 茶效率
             const teaBuffs = getTeaBuffsByActionHrid(actionHrid);
@@ -6886,18 +7070,21 @@
                 map.set("/items/stone_key_fragment", isZH ? "圖9" : "Z9");
                 map.set("/items/dark_key_fragment", isZH ? "圖10" : "Z10");
                 map.set("/items/burning_key_fragment", isZH ? "圖11" : "Z11");
+                map.set("/items/dragon_key_fragment", isZH ? "圖12" : "Z12");
 
                 map.set("/items/chimerical_entry_key", isZH ? "牢1" : "D1");
                 map.set("/items/sinister_entry_key", isZH ? "牢2" : "D2");
                 map.set("/items/enchanted_entry_key", isZH ? "牢3" : "D3");
                 map.set("/items/pirate_entry_key", isZH ? "牢4" : "D4");
+                map.set("/items/constellation_entry_key", isZH ? "牢5" : "D5");
 
                 map.set("/items/chimerical_chest_key", "3.4.5.6");
                 map.set("/items/sinister_chest_key", "5.7.8.10");
                 map.set("/items/enchanted_chest_key", "7.8.9.11");
                 map.set("/items/pirate_chest_key", "6.9.10.11");
+                map.set("/items/constellation_chest_key", "9.10.11.12");
 
-                if (!div.querySelector("div.script_key")) {
+                if (map.has(itemHrid) && !div.querySelector("div.script_key")) {
                     div.style.position = "relative";
                     div.insertAdjacentHTML(
                         "beforeend",
@@ -7014,6 +7201,7 @@
                     <option value="ring">Ring</option>
                     <option value="pouch">Pouch</option>
                     <option value="back">Back</option>
+                    <option value="belt">Belt</option>
                 </select>&emsp;</span>`
             );
 
@@ -7947,15 +8135,21 @@
     }
 
     /* 检查是否穿错生产/战斗装备 */
+    // 每個部位的生產裝備：原版、升級成的探索家版、精煉版都算
+    const PRODUCTION_HAT_HRIDS = ["/items/red_chefs_hat", "/items/explorers_hat", "/items/explorers_hat_refined"]; // Cooking, Brewing
+    const PRODUCTION_OFF_HAND_HRIDS = ["/items/eye_watch", "/items/explorers_watch", "/items/explorers_watch_refined"]; // Cheesesmithing, Crafting, Tailoring
+    const PRODUCTION_BOOTS_HRIDS = ["/items/collectors_boots", "/items/explorers_boots", "/items/explorers_boots_refined"]; // Milking, Foraging, Woodcutting
+    const PRODUCTION_GLOVES_HRIDS = ["/items/enchanted_gloves", "/items/explorers_gloves", "/items/explorers_gloves_refined"]; // Enhancing
+
     function checkEquipment() {
         if (currentActionsHridList.length === 0) {
             return;
         }
         const currentActionHrid = currentActionsHridList[0].actionHrid;
-        const hasHat = currentEquipmentMap["/item_locations/head"]?.itemHrid === "/items/red_chefs_hat" ? true : false; // Cooking, Brewing
-        const hasOffHand = currentEquipmentMap["/item_locations/off_hand"]?.itemHrid === "/items/eye_watch" ? true : false; // Cheesesmithing, Crafting, Tailoring
-        const hasBoot = currentEquipmentMap["/item_locations/feet"]?.itemHrid === "/items/collectors_boots" ? true : false; // Milking, Foraging, Woodcutting
-        const hasGlove = currentEquipmentMap["/item_locations/hands"]?.itemHrid === "/items/enchanted_gloves" ? true : false; // Enhancing
+        const hasHat = PRODUCTION_HAT_HRIDS.includes(currentEquipmentMap["/item_locations/head"]?.itemHrid);
+        const hasOffHand = PRODUCTION_OFF_HAND_HRIDS.includes(currentEquipmentMap["/item_locations/off_hand"]?.itemHrid);
+        const hasBoot = PRODUCTION_BOOTS_HRIDS.includes(currentEquipmentMap["/item_locations/feet"]?.itemHrid);
+        const hasGlove = PRODUCTION_GLOVES_HRIDS.includes(currentEquipmentMap["/item_locations/hands"]?.itemHrid);
 
         let warningStr = null;
         if (currentActionHrid.includes("/actions/combat/")) {
@@ -7963,7 +8157,7 @@
                 warningStr = isZH ? "正穿著生產裝備" : "Production equipment equipted";
             }
         } else if (currentActionHrid.includes("/actions/cooking/") || currentActionHrid.includes("/actions/brewing/")) {
-            if (!hasHat && hasItemHridInInv("/items/red_chefs_hat")) {
+            if (!hasHat && PRODUCTION_HAT_HRIDS.some(hasItemHridInInv)) {
                 warningStr = isZH ? "沒穿生產帽" : "Not wearing production hat";
             }
         } else if (
@@ -7971,7 +8165,7 @@
             currentActionHrid.includes("/actions/crafting/") ||
             currentActionHrid.includes("/actions/tailoring/")
         ) {
-            if (!hasOffHand && hasItemHridInInv("/items/eye_watch")) {
+            if (!hasOffHand && PRODUCTION_OFF_HAND_HRIDS.some(hasItemHridInInv)) {
                 warningStr = isZH ? "沒穿生產副手" : "Not wearing production off-hand";
             }
         } else if (
@@ -7979,11 +8173,11 @@
             currentActionHrid.includes("/actions/foraging/") ||
             currentActionHrid.includes("/actions/woodcutting/")
         ) {
-            if (!hasBoot && hasItemHridInInv("/items/collectors_boots")) {
+            if (!hasBoot && PRODUCTION_BOOTS_HRIDS.some(hasItemHridInInv)) {
                 warningStr = isZH ? "沒穿生產鞋" : "Not wearing production boots";
             }
         } else if (currentActionHrid.includes("/actions/enhancing")) {
-            if (!hasGlove && hasItemHridInInv("/items/enchanted_gloves")) {
+            if (!hasGlove && PRODUCTION_GLOVES_HRIDS.some(hasItemHridInInv)) {
                 warningStr = isZH ? "沒穿強化手套" : "Not wearing enhancing gloves";
             }
         }

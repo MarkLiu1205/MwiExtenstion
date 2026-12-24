@@ -61,13 +61,7 @@ body[data-nav="1"] .NavigationBar_minorNavigationLink__31K7Y .NavigationBar_cont
 body[data-nav="1"] .NavigationBar_minorNavigationLink__31K7Y:nth-last-child(2){grid-column:1/-1}
 body[data-nav="1"] .NavigationBar_minorNavigationLink__31K7Y:nth-last-child(1){grid-column:1/-1;display:flex;flex-direction:row;justify-content:center}
 body[data-nav="1"] .NavigationBar_minorNavigationLink__31K7Y:nth-last-child(1) .NavigationBar_contentContainer__1x6WS{flex-grow:inherit!important;width:auto!important}
-body[data-nav="1"] .HousePanel_housePanel__lpphK .HousePanel_houseRooms__3K61R{grid-template-columns:repeat(auto-fill,80px)}
-body[data-nav="1"] .HousePanel_housePanel__lpphK .HousePanel_houseRooms__3K61R .HousePanel_houseRoom__nOmpF{width:80px;height:60px;overflow:hidden}
-body[data-nav="1"] .HousePanel_iconContainer__3qSC1{overflow:hidden;height:100%!important;width:100%;top:0!important;left:0;right:0;bottom:0}
-body[data-nav="1"] .HousePanel_iconContainer__3qSC1>svg{position:absolute;left:-10px!important;top:-10px!important;width:100%!important;height:100%!important;z-index:1;opacity:.4}
-body[data-nav="1"] .HousePanel_name__1SBye{z-index:2;padding-top:20px;color:var(--color-text-dark-mode)}
-body[data-nav="1"] .HousePanel_level__2UlEu{z-index:2;position:absolute!important;background:var(--color-ocean-400);left:0;top:0;border-bottom-right-radius:4px;padding:0 2px;color:var(--color-background-game)}
-body[data-nav="1"] .HousePanel_name__1SBye,body[data-nav="1"] .NavigationBar_textContainer__7TdaI .NavigationBar_label__1uH-y{width:auto!important;text-shadow:-1px 0 var(--color-background-game),0 1px var(--color-background-game),1px 0 var(--color-background-game),0 -1px var(--color-background-game)}
+body[data-nav="1"] .NavigationBar_textContainer__7TdaI .NavigationBar_label__1uH-y{width:auto!important;text-shadow:-1px 0 var(--color-background-game),0 1px var(--color-background-game),1px 0 var(--color-background-game),0 -1px var(--color-background-game)}
 body[data-nav="1"] .muip-conf svg{width:50%!important;height:150%!important}
 }
 @media (max-width: 768px) {
@@ -108,13 +102,7 @@ body[data-nav="1"] .NavigationBar_minorNavigationLink__31K7Y .NavigationBar_cont
 body[data-nav="1"] .NavigationBar_minorNavigationLink__31K7Y:nth-last-child(2){grid-column:1/-1}
 body[data-nav="1"] .NavigationBar_minorNavigationLink__31K7Y:nth-last-child(1){grid-column:1/-1;display:flex;flex-direction:row;justify-content:center}
 body[data-nav="1"] .NavigationBar_minorNavigationLink__31K7Y:nth-last-child(1) .NavigationBar_contentContainer__1x6WS{flex-grow:inherit!important;width:auto!important}
-body[data-nav="1"] .HousePanel_housePanel__lpphK .HousePanel_houseRooms__3K61R{grid-template-columns:repeat(auto-fill,80px)}
-body[data-nav="1"] .HousePanel_housePanel__lpphK .HousePanel_houseRooms__3K61R .HousePanel_houseRoom__nOmpF{width:80px;height:60px;overflow:hidden}
-body[data-nav="1"] .HousePanel_iconContainer__3qSC1{overflow:hidden;height:100%!important;width:100%;top:0!important;left:0;right:0;bottom:0}
-body[data-nav="1"] .HousePanel_iconContainer__3qSC1>svg{position:absolute;left:-10px!important;top:-10px!important;width:100%!important;height:100%!important;z-index:1;opacity:.4}
-body[data-nav="1"] .HousePanel_name__1SBye{z-index:2;padding-top:20px;color:var(--color-text-dark-mode)}
-body[data-nav="1"] .HousePanel_level__2UlEu{z-index:2;position:absolute!important;background:var(--color-ocean-400);left:0;top:0;border-bottom-right-radius:4px;padding:0 2px;color:var(--color-background-game)}
-body[data-nav="1"] .HousePanel_name__1SBye,body[data-nav="1"] .NavigationBar_textContainer__7TdaI .NavigationBar_label__1uH-y{width:auto!important;text-shadow:-1px 0 var(--color-background-game),0 1px var(--color-background-game),1px 0 var(--color-background-game),0 -1px var(--color-background-game)}
+body[data-nav="1"] .NavigationBar_textContainer__7TdaI .NavigationBar_label__1uH-y{width:auto!important;text-shadow:-1px 0 var(--color-background-game),0 1px var(--color-background-game),1px 0 var(--color-background-game),0 -1px var(--color-background-game)}
 body[data-nav="1"] .muip-conf svg{width:50%!important;height:150%!important}
 }
 /* 其餘功能樣式 */
@@ -301,7 +289,7 @@ body[data-quest="1"] .script_taskMapCount{position:absolute;right:0;top:0;z-inde
 
         if (document.querySelector('.muip-conf')) return;
         const btn = document.createElement('div');
-        btn.innerHTML = `<div class="NavigationBar_nav__3uuUl"><svg role="img" class="Icon_icon__2LtL_ Icon_small__2bxvH"><use href="/static/media/chat_icons_sprite.0bff9247.svg#anniversary_purple"></use></svg><div class="NavigationBar_contentContainer__1x6WS"><div class="NavigationBar_textContainer__7TdaI"><span class="NavigationBar_label__1uH-y">牛牛UI增強設置</span></div></div></div>`;
+        btn.innerHTML = `<div class="NavigationBar_nav__3uuUl"><svg role="img" class="Icon_icon__2LtL_ Icon_small__2bxvH"><use href="/static/media/chat_icons_sprite.9c561469.svg#anniversary_purple"></use></svg><div class="NavigationBar_contentContainer__1x6WS"><div class="NavigationBar_textContainer__7TdaI"><span class="NavigationBar_label__1uH-y">牛牛UI增強設置</span></div></div></div>`;
         btn.className = 'NavigationBar_navigationLink__3eAHA muip-conf';
         btn.addEventListener('click', showDialog);
 
@@ -418,10 +406,10 @@ body[data-quest="1"] .script_taskMapCount{position:absolute;right:0;top:0;z-inde
     <div id="MUIPconfig" class="muip-config">
       <div class="muip-mask"></div>
       <div class="muip-window">
-        <div class="muip-window-npc"><svg role="img"><use href="/static/media/chat_icons_sprite.0bff9247.svg#anniversary_purple"></use></svg><div class="muip-window-npc-name">小牛紫</div></div>
+        <div class="muip-window-npc"><svg role="img"><use href="/static/media/chat_icons_sprite.9c561469.svg#anniversary_purple"></use></svg><div class="muip-window-npc-name">小牛紫</div></div>
         <div class="muip-window-content">
-          <span class="muip-title"><svg class="Icon_small__2bxvH"><use href="/static/media/chat_icons_sprite.0bff9247.svg#anniversary_purple"></use></svg>牛牛UI增強設置</span>
-          <button id="muipClose" class="muip-close"><svg aria-label="Close"><use href="/static/media/misc_sprite.4fc0598b.svg#close_menu"></use></svg></button>
+          <span class="muip-title"><svg class="Icon_small__2bxvH"><use href="/static/media/chat_icons_sprite.9c561469.svg#anniversary_purple"></use></svg>牛牛UI增強設置</span>
+          <button id="muipClose" class="muip-close"><svg aria-label="Close"><use href="/static/media/misc_sprite.f194f31e.svg#close_menu"></use></svg></button>
           <div class="muip-main">
             <div class="muip-tab">
               <div class="muip-tab-item active">基礎設置</div>

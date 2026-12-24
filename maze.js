@@ -33,6 +33,8 @@
     const ROOM_DURATION_SECONDS = 120;
     const ROOM_ENTRY_SECONDS = 1;
     const BASE_ACTION_SECONDS = 10;
+    const SKILLING_ROOM_BASE_SUCCESS_CHANCE = 0.7;
+    const SKILLING_ROOM_MIN_SUCCESS_CHANCE = 0.05;
     const BASE_ENHANCING_ACTION_SECONDS = 8;
     const LABYRINTH_ENHANCING_BASE_TARGET_LEVEL = 3;
     const LABYRINTH_ENHANCING_LEVEL_STEP = 50;
@@ -221,6 +223,8 @@
     const AUTOMATION_ESTIMATE_DEFAULT_SKIP_THRESHOLD = 100;
     const LABYRINTH_UPGRADE_LEVELS_STORAGE_KEY = "mwi_labyrinth_upgrade_levels_v1";
     const LABYRINTH_SKILLING_UPGRADE_MAX_LEVEL = 12;
+    const TALISMAN_NONCOMBAT_STAT_TARGET_HRID = "/talisman_modifier_targets/noncombat_stat";
+    const TALISMAN_SPECIAL_GROUP_HRID = "/talisman_modifier_groups/special";
     const LABYRINTH_UPGRADE_STEP_RATIO = 0.01;
     const LABYRINTH_UPGRADE_SKILLING_SUCCESS_STEP_RATIO = 0.005;
     const LABYRINTH_UPGRADE_KEY_SKILL_ACTION_SPEED = "/labyrinth_upgrades/skill_action_speed";
@@ -443,6 +447,7 @@
             skillingBoxExpected: "Skilling Box Expected",
             combatBoxExpected: "Combat Box Expected",
             refiningChestExpected: "Refining Chest Expected",
+            purityRuneExpected: "Purity Rune Expected",
             skillingRoomPreview: "Skilling Room Preview",
             combatRoomPreview: "Combat Room Preview",
             treasureRoomPreview: "Treasure Room Preview",
@@ -577,6 +582,7 @@
             skillingBoxExpected: "生活紫盒期望",
             combatBoxExpected: "戰鬥紫盒期望",
             refiningChestExpected: "精煉寶箱期望",
+            purityRuneExpected: "純淨符文期望",
             skillingRoomPreview: "生活房間預覽",
             combatRoomPreview: "戰鬥房間預覽",
             treasureRoomPreview: "寶箱房間預覽",
@@ -748,6 +754,7 @@
     let cachedInitClientDataRaw = "";
     let cachedInitClientData = null;
     let combatEstimateCache = new Map();
+    const alertedCombatErrorMessages = new Set();
     let manualUpdateRunning = false;
     let combatWorkerScriptPromise = null;
     let combatSimulatorWorker = null;
@@ -2415,7 +2422,7 @@
             } else if (buff.typeHrid === "/buff_types/skilling_experience") {
                 metrics.experienceBonus += amount;
                 metrics.skillingExperienceBonus += amount;
-            } else if (buff.typeHrid === skillExperienceType) {
+            } else if (buff.typeHrid === skillExperienceType || buff.typeHrid === "/buff_types/action_experience") {
                 metrics.experienceBonus += amount;
                 metrics.skillExperienceBonus += amount;
             } else if (isDoubleProgressBuffApplicable(skillId, buff.typeHrid)) {
@@ -3828,9 +3835,11 @@ table[class*="LabyrinthPanel_automationTable"] tbody td:nth-child(3) {
                 value: formatExpectedRewardCount(boxChance),
             });
         } else if (roomType === LABYRINTH_DESCEND_ROOM_TYPE) {
-            const tokenCount = 5 * floor;
+            // 第 6 層起另外加 5 × (1 + 2 + … + (樓層 − 5))：第 10 層 125、第 15 層 350
+            const tokenCount = 5 * floor + (floor >= 6 ? (5 * (floor - 5) * (floor - 4)) / 2 : 0);
             const boxAverage = floor >= 4 ? (floor - 3) / 2 : 0;
-            const refineAverage = floor >= 6 ? (floor - 4) / 2 : 0;
+            const refineAverage = floor >= 6 ? 1 + (floor - 6) / 5 : 0;
+            const purityRuneAverage = floor >= 8 ? (floor - 7) * 0.02 : 0;
             rows.push({
                 label: t("tokenExpected"),
                 value: formatExpectedRewardCount(tokenCount),
@@ -3846,6 +3855,10 @@ table[class*="LabyrinthPanel_automationTable"] tbody td:nth-child(3) {
             rows.push({
                 label: t("refiningChestExpected"),
                 value: formatExpectedRewardCount(refineAverage),
+            });
+            rows.push({
+                label: t("purityRuneExpected"),
+                value: formatExpectedRewardCount(purityRuneAverage),
             });
         } else {
             return null;
@@ -8644,6 +8657,13 @@ self["webpackChunkmwicombatsimulator"] = __webpack_chunk_array__;`;
         });
     }
 
+    // 遊戲公式：MAX(5%, 70% × (1 + 等級加成 + 挑戰成功率 + 其他成功率加成))
+    function computeSkillingSuccessChance(levelBonus, successBonus) {
+        return clamp01(
+            Math.max(SKILLING_ROOM_MIN_SUCCESS_CHANCE, SKILLING_ROOM_BASE_SUCCESS_CHANCE * (1 + levelBonus + successBonus))
+        );
+    }
+
     function computeRoomClearChance(state, initClientData, room, maxEnhancementByItem, options = {}) {
         if (!room || room.roomType !== LABYRINTH_SKILLING_ROOM_TYPE || !room.skillHrid) {
             return null;
@@ -8711,7 +8731,7 @@ self["webpackChunkmwicombatsimulator"] = __webpack_chunk_array__;`;
         const roomLevel = Number(room.recommendedLevel || 0);
         const levelDelta = effectiveSkillLevel - roomLevel;
         const levelBonus = levelDelta >= 0 ? levelDelta * 0.005 : levelDelta * 0.01;
-        const successChance = clamp01(0.8 * (1 + levelBonus + successBonus));
+        const successChance = computeSkillingSuccessChance(levelBonus, successBonus);
         const doubleChance = clamp01(crateDoubleProgressBonus + gatheringBonus);
         const rewardPreview = createRoomRewardPreview(state, room);
 
@@ -8744,7 +8764,7 @@ self["webpackChunkmwicombatsimulator"] = __webpack_chunk_array__;`;
             const nextLevelBonus = nextLevelDelta >= 0 ? nextLevelDelta * 0.005 : nextLevelDelta * 0.01;
             const nextLevelClearStats = computeEnhancingClearStats({
                 attempts,
-                successChance: clamp01(0.8 * (1 + nextLevelBonus + successBonus)),
+                successChance: computeSkillingSuccessChance(nextLevelBonus, successBonus),
                 doubleChance,
                 targetLevel: targetEnhLevel,
                 startLevel: 0,
@@ -8766,8 +8786,9 @@ self["webpackChunkmwicombatsimulator"] = __webpack_chunk_array__;`;
                 skillingSuccessUpgradeLevel < LABYRINTH_SKILLING_UPGRADE_MAX_LEVEL
                     ? computeEnhancingClearStats({
                         attempts,
-                        successChance: clamp01(
-                            0.8 * (1 + levelBonus + successBonus + LABYRINTH_UPGRADE_SKILLING_SUCCESS_STEP_RATIO)
+                        successChance: computeSkillingSuccessChance(
+                            levelBonus,
+                            successBonus + LABYRINTH_UPGRADE_SKILLING_SUCCESS_STEP_RATIO
                         ),
                         doubleChance,
                         targetLevel: targetEnhLevel,
@@ -8833,7 +8854,7 @@ self["webpackChunkmwicombatsimulator"] = __webpack_chunk_array__;`;
             const nextLevelEffectiveSkillLevel = effectiveSkillLevel + 1;
             const nextLevelDelta = nextLevelEffectiveSkillLevel - roomLevel;
             const nextLevelBonus = nextLevelDelta >= 0 ? nextLevelDelta * 0.005 : nextLevelDelta * 0.01;
-            const nextLevelSuccessChance = clamp01(0.8 * (1 + nextLevelBonus + successBonus));
+            const nextLevelSuccessChance = computeSkillingSuccessChance(nextLevelBonus, successBonus);
             const nextLevelClearStats = computeNonEnhancingClearStats({
                 attempts,
                 successChance: nextLevelSuccessChance,
@@ -8872,8 +8893,9 @@ self["webpackChunkmwicombatsimulator"] = __webpack_chunk_array__;`;
                 skillingSuccessUpgradeLevel < LABYRINTH_SKILLING_UPGRADE_MAX_LEVEL
                     ? computeNonEnhancingClearStats({
                         attempts,
-                        successChance: clamp01(
-                            0.8 * (1 + levelBonus + successBonus + LABYRINTH_UPGRADE_SKILLING_SUCCESS_STEP_RATIO)
+                        successChance: computeSkillingSuccessChance(
+                            levelBonus,
+                            successBonus + LABYRINTH_UPGRADE_SKILLING_SUCCESS_STEP_RATIO
                         ),
                         doubleChance,
                         progressPerSuccess,
@@ -10103,17 +10125,59 @@ self["webpackChunkmwicombatsimulator"] = __webpack_chunk_array__;`;
         const skillingExperience = finiteNumber(totals.skillingExperience, 0);
         const skillExperience = finiteNumber(totals[`${skillId}Experience`], 0);
         const wisdom = finiteNumber(totals.wisdom, 0);
-        // Runtime state folds equipment skilling/skill EXP stats into generic EXP (wisdom/experience).
-        // Keep reconstruction aligned with actual in-game actionType buff buckets.
-        const genericExperience = wisdom + skillingExperience + skillExperience;
+        // 跟遊戲的分類一致：生活經驗算進「經驗」，特定專業的經驗是「行動經驗」（另外相乘）
+        const genericExperience = wisdom + skillingExperience;
 
         addFlatBuff(buffs, "/buff_types/action_speed", actionSpeed);
         addFlatBuff(buffs, "/buff_types/efficiency", efficiency);
         addFlatBuff(buffs, "/buff_types/gathering", gathering);
         addRatioBuff(buffs, `/buff_types/${skillId}_success`, success);
         addRatioBuff(buffs, "/buff_types/wisdom", genericExperience);
+        addRatioBuff(buffs, "/buff_types/action_experience", skillExperience);
 
         return buffs;
+    }
+
+    // 挑戰成功率、挑戰雙倍進度只存在非戰鬥屬性裡，不會出現在遊戲的加成清單，要自己讀
+    function getChallengeMetrics(skillId, noncombatStats) {
+        const metrics = createEmptySkillingMetrics();
+        metrics.successBonus =
+            finiteNumber(noncombatStats?.[`${skillId}ChallengeSuccess`], 0) + finiteNumber(noncombatStats?.skillingChallengeSuccess, 0);
+        metrics.crateDoubleProgressBonus = finiteNumber(noncombatStats?.skillingChallengeDoubleProgress, 0);
+        return metrics;
+    }
+
+    // 配裝裡的符石：腰帶決定幾格有效，符石威力放大每個詞條。特殊詞條的說明只提到一般生活行動，這裡不算
+    function addNoncombatStatsForLoadoutTalismans(totals, state, initClientData, loadout, maxEnhancementByItem) {
+        const beltEntry = parseWearableReference(loadout?.wearableMap?.["/item_locations/belt"]);
+        const beltDetail = beltEntry ? getItemDetailByHrid(state, initClientData, beltEntry.itemHrid)?.equipmentDetail : null;
+        if (!beltDetail) {
+            return;
+        }
+        const enhancementLevel = resolveWearableEnhancement(beltEntry, loadout, maxEnhancementByItem);
+        const talismanPower =
+            finiteNumber(beltDetail.combatStats?.talismanPower, 0) +
+            finiteNumber(beltDetail.combatEnhancementBonuses?.talismanPower, 0) *
+                getEnhancementBonusMultiplier(initClientData, enhancementLevel);
+        const slotCount = finiteNumber(beltDetail.combatStats?.talismanSlots, 0);
+
+        for (let slot = 1; slot <= slotCount; slot += 1) {
+            const talisman = state?.characterTalismanMap?.get?.(loadout.talismanIdMap?.[slot]);
+            for (const modifier of talisman?.modifiers || []) {
+                const modifierDetail = initClientData?.talismanModifierDetailMap?.[modifier.hrid];
+                if (
+                    modifierDetail?.targetHrid !== TALISMAN_NONCOMBAT_STAT_TARGET_HRID ||
+                    modifierDetail.groupHrid === TALISMAN_SPECIAL_GROUP_HRID
+                ) {
+                    continue;
+                }
+                const value = finiteNumber(modifierDetail.gradeValues?.[modifier.grade - 1], 0) * (1 + talismanPower);
+                for (const key of modifierDetail.keys || []) {
+                    const statKey = key.charAt(0).toLowerCase() + key.slice(1);
+                    totals[statKey] = finiteNumber(totals[statKey], 0) + value;
+                }
+            }
+        }
     }
 
     function getSkillingRoomLoadoutMetrics(state, initClientData, room, skillId, actionTypeHrid, maxEnhancementByItem, fallbackMetrics) {
@@ -10121,6 +10185,7 @@ self["webpackChunkmwicombatsimulator"] = __webpack_chunk_array__;`;
         const fallback = cloneSkillingMetrics(fallbackMetrics);
         const loadout = loadoutInfo.loadout;
         if (!loadout) {
+            addSkillingMetrics(fallback, getChallengeMetrics(skillId, state?.noncombatStats));
             return {
                 metrics: fallback,
                 loadoutInfo,
@@ -10129,9 +10194,11 @@ self["webpackChunkmwicombatsimulator"] = __webpack_chunk_array__;`;
         }
 
         const noncombatTotals = buildLoadoutNoncombatStatTotals(state, initClientData, loadout, maxEnhancementByItem, actionTypeHrid);
+        addNoncombatStatsForLoadoutTalismans(noncombatTotals, state, initClientData, loadout, maxEnhancementByItem);
         const equipmentBuffs = buildSkillingEquipmentBuffsFromTotals(skillId, noncombatTotals);
         const metrics = createEmptySkillingMetrics();
         addSkillingMetrics(metrics, getSkillingBuffMetrics(skillId, equipmentBuffs));
+        addSkillingMetrics(metrics, getChallengeMetrics(skillId, noncombatTotals));
         const mode = loadout.actionTypeHrid === actionTypeHrid ? (loadout.useExactEnhancement ? "exact" : "highest") : "configured";
 
         return {
@@ -10958,7 +11025,9 @@ self["webpackChunkmwicombatsimulator"] = __webpack_chunk_array__;`;
             resetCombatSimulatorWorker(error instanceof Error ? error : new Error(String(error)));
             combatWorkerScriptPromise = null;
             const alertMessage = t("combatFlowFailedFmt", { message: fatalError.message || String(fatalError) });
-            if (typeof window !== "undefined" && typeof window.alert === "function") {
+            // 同一個原因只跳一次視窗：遠端模擬器還不認識新裝備時，每間戰鬥房都會失敗
+            if (!alertedCombatErrorMessages.has(alertMessage) && typeof window !== "undefined" && typeof window.alert === "function") {
+                alertedCombatErrorMessages.add(alertMessage);
                 window.alert(alertMessage);
             }
             throw fatalError;
@@ -11264,6 +11333,7 @@ self["webpackChunkmwicombatsimulator"] = __webpack_chunk_array__;`;
                 : null;
         const selectedSealItemHrids = Array.isArray(options?.selectedSealItemHrids) ? options.selectedSealItemHrids : [];
 
+        let failedRoomCount = 0;
         for (let targetPos = 0; targetPos < targetCount; targetPos += 1) {
             if (isRunStale()) {
                 markLabyrinthTransition(getLabyrinthDisplaySignature(getGameState()));
@@ -11304,19 +11374,24 @@ self["webpackChunkmwicombatsimulator"] = __webpack_chunk_array__;`;
                     running: true,
                     message: combatProgressMessage,
                 });
-                result = await computeCombatRoomClearChance(
-                    state,
-                    initClientData,
-                    room,
-                    maxEnhancementByItem,
-                    progressTracker,
-                    combatTrials,
-                    roomKey,
-                    {
-                        selectedSealItemHrids,
-                        labyrinthUpgradeLevels,
-                    }
-                );
+                try {
+                    result = await computeCombatRoomClearChance(
+                        state,
+                        initClientData,
+                        room,
+                        maxEnhancementByItem,
+                        progressTracker,
+                        combatTrials,
+                        roomKey,
+                        {
+                            selectedSealItemHrids,
+                            labyrinthUpgradeLevels,
+                        }
+                    );
+                } catch (_error) {
+                    // 原因已在 computeCombatRoomClearChance 記錄並提示；一間失敗不影響其他房間
+                    failedRoomCount += 1;
+                }
             }
 
             if (isRunStale()) {
@@ -11364,7 +11439,8 @@ self["webpackChunkmwicombatsimulator"] = __webpack_chunk_array__;`;
             }
         }
 
-        const doneMessage = buildLabyrinthCalcDoneMessage(state, flatRooms, targetIndexes);
+        const failedMessage = failedRoomCount > 0 ? ` (${t("calcFailed")}: ${failedRoomCount})` : "";
+        const doneMessage = buildLabyrinthCalcDoneMessage(state, flatRooms, targetIndexes) + failedMessage;
         lastLabyrinthCalcDoneMessage = doneMessage;
         progressTracker.finish(doneMessage);
         return true;
