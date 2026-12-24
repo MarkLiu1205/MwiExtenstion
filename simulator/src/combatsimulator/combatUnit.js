@@ -248,6 +248,14 @@ class CombatUnit {
     tenacity: 0,
     totalThreat: 100,
     combatStats: {
+      finisher: 0,
+      smite: 0,
+      shatter: 0,
+      overkill: 0,
+      echo: 0,
+      fortify: 0,
+      consistency: 0,
+      dragonbreathResistance: 0,
       combatStyleHrid: '/combat_styles/smash',
       damageType: '/damage_types/physical',
       attackInterval: 3000000000,
@@ -494,7 +502,11 @@ class CombatUnit {
       this.combatDetails.rangedEvasionRating += baseRangedEvasion * boost.ratioBoost;
     }
 
-    this.combatDetails.combatStats.damageTaken = this.getBuffBoost('/buff_types/damage_taken').flatBoost;
+    // 基准只含符石「减伤」；诅咒等临时增伤来自 combatBuffs。
+    this.combatDetails.combatStats.damageTaken += this.getBuffBoost('/buff_types/damage_taken').flatBoost;
+    this.combatDetails.combatStats.dragonbreathResistance += this.getBuffBoost(
+      '/buff_types/dragonbreath_resistance',
+    ).flatBoost;
     // if (this.combatDetails.combatStats.damageTaken > 0) {
     //     console.log("受到的伤害: " + this.combatDetails.combatStats.damageTaken);
     // }
@@ -961,7 +973,8 @@ class CombatUnit {
     this.silenceExpireTime = null;
     this.isBlinded = false;
     this.blindExpireTime = null;
-    this.combatDetails.combatStats.damageTaken = 0;
+    // 保留符石「减伤」（基准的一部分），只清掉诅咒等临时增伤。
+    this.combatDetails.combatStats.damageTaken = this.baseCombatStats?.damageTaken ?? 0;
     this.refreshBaseCombatStats();
   }
 
@@ -1023,8 +1036,10 @@ class CombatUnit {
           if (haste > 0) {
             cooldownDuration = (cooldownDuration * 100) / (100 + haste);
           }
-          ability.lastUsed =
-            currentTime - Math.floor(cooldownDuration * 0.5) + Math.floor(Math.random() * cooldownDuration * 0.5);
+          // 首次施放前的剩余冷却：一般技能 30%–70%，光环等特殊技能 10%–40%。
+          const [minimumRatio, maximumRatio] = ability.isSpecialAbility ? [0.1, 0.4] : [0.3, 0.7];
+          const remainingRatio = minimumRatio + Math.random() * (maximumRatio - minimumRatio);
+          ability.lastUsed = currentTime - cooldownDuration + Math.floor(cooldownDuration * remainingRatio);
         }
       });
   }

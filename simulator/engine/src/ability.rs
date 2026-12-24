@@ -12,6 +12,9 @@ use crate::trigger::Trigger;
 use crate::unit::UnitError;
 use serde::{Deserialize, Serialize};
 
+/// 回响重放的强度。
+const ECHO_STRENGTH: f64 = 0.5;
+
 /// 技能效果（JS `abilityEffect`：等级并入后的数值快照）。
 ///
 /// `#[serde(default)]` 的字段对应 JS 侧可能缺失的原始字段（缺失时 JS 得到
@@ -31,6 +34,9 @@ pub struct AbilityEffect {
     pub damage_ratio: f64,
     pub bonus_accuracy_ratio: f64,
     pub armor_damage_ratio: f64,
+    /// 以施法者综合抗性计算的附加伤害比例（盾击）。
+    #[serde(default)]
+    pub overall_resistance_damage_ratio: f64,
     #[serde(default)]
     pub damage_over_time_ratio: Option<f64>,
     #[serde(default)]
@@ -68,6 +74,21 @@ impl AbilityEffect {
         self.damage_type
     }
 
+    /// 回响重放用的效果：伤害 / 治疗减半，不再附带增益、减益与控制。
+    pub fn to_echo(&self) -> Self {
+        Self {
+            damage_flat: self.damage_flat * ECHO_STRENGTH,
+            damage_ratio: self.damage_ratio * ECHO_STRENGTH,
+            armor_damage_ratio: self.armor_damage_ratio * ECHO_STRENGTH,
+            overall_resistance_damage_ratio: self.overall_resistance_damage_ratio * ECHO_STRENGTH,
+            blind_chance: None,
+            silence_chance: None,
+            stun_chance: None,
+            buffs: Vec::new(),
+            ..self.clone()
+        }
+    }
+
     /// 同形态覆盖复制（重生复用热路径）——复用内层 `buffs` 已分配缓冲。
     /// 字段以解构模式绑定，新增字段时编译期强制同步。
     pub fn clone_from_reuse(&mut self, source: &Self) {
@@ -80,6 +101,7 @@ impl AbilityEffect {
             damage_ratio,
             bonus_accuracy_ratio,
             armor_damage_ratio,
+            overall_resistance_damage_ratio,
             damage_over_time_ratio,
             damage_over_time_duration,
             hp_drain_ratio,
@@ -101,6 +123,7 @@ impl AbilityEffect {
         self.damage_ratio = *damage_ratio;
         self.bonus_accuracy_ratio = *bonus_accuracy_ratio;
         self.armor_damage_ratio = *armor_damage_ratio;
+        self.overall_resistance_damage_ratio = *overall_resistance_damage_ratio;
         self.damage_over_time_ratio = *damage_over_time_ratio;
         self.damage_over_time_duration = *damage_over_time_duration;
         self.hp_drain_ratio = *hp_drain_ratio;
@@ -128,6 +151,9 @@ pub struct Ability {
     pub cast_duration: f64,
     #[serde(default)]
     pub is_special_ability: bool,
+    /// 蓄力技能（龙息 / 流星雨）：施放期间视为「蓄力中」，被眩晕或沉默时中断。
+    #[serde(default)]
+    pub is_charged: bool,
     #[serde(default)]
     pub ability_effects: Vec<AbilityEffect>,
     #[serde(default)]
@@ -204,6 +230,7 @@ impl Ability {
             cooldown_duration,
             cast_duration,
             is_special_ability,
+            is_charged,
             ability_effects,
             triggers,
             last_used,
@@ -214,6 +241,7 @@ impl Ability {
         self.cooldown_duration = *cooldown_duration;
         self.cast_duration = *cast_duration;
         self.is_special_ability = *is_special_ability;
+        self.is_charged = *is_charged;
         self.last_used = *last_used;
         if self.ability_effects.len() == ability_effects.len() {
             for (destination, source_effect) in self.ability_effects.iter_mut().zip(ability_effects.iter()) {

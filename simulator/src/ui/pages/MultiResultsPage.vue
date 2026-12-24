@@ -642,6 +642,7 @@ import {
   houseRoomDetailIndex as houseRoomDetailMap,
   itemDetailIndex as itemDetailMap,
 } from '../../shared/gameDataIndex.js';
+import { formatTalismanSummary } from '../../shared/talismans.js';
 import { useSimulatorStore } from '../../stores/simulatorStore.js';
 import { useGameDataText } from '../composables/useGameDataText.js';
 import { useI18nText } from '../composables/useI18nText.js';
@@ -652,8 +653,15 @@ import { buildChangedEquipmentKeys, buildSelectionKey } from '../queuePriceSelec
 
 const simulator = useSimulatorStore();
 const { t, language } = useI18nText();
-const { getAbilityName, getActionName, getEquipmentSlotName, getHouseRoomName, getItemName, getSkillName } =
-  useGameDataText();
+const {
+  getAbilityName,
+  getActionName,
+  getEquipmentSlotName,
+  getHouseRoomName,
+  getItemName,
+  getSkillName,
+  getTalismanModifierName,
+} = useGameDataText();
 const ABILITY_BOOK_CATEGORY_HRID = '/item_categories/ability_book';
 const ONE_HOUR = 60 * 60 * 1e9;
 const RANKING_ROWS_LIMIT = 300;
@@ -1371,6 +1379,13 @@ function formatQueueChangeDetailLine(change) {
       from: before,
       to: after,
     });
+  }
+
+  if (kind === 'talisman') {
+    const slotLabel = t('common:queue.talismanSlot', 'Talisman Slot {{index}}', { index: Number(change?.index) + 1 });
+    const beforeText = formatTalismanSummary(change?.beforeTalisman, getTalismanModifierName);
+    const afterText = formatTalismanSummary(change?.afterTalisman, getTalismanModifierName);
+    return `${slotLabel}: ${beforeText} -> ${afterText}`;
   }
 
   if (kind === 'food' || kind === 'drink') {

@@ -23,6 +23,7 @@ const EQUIPMENT_SLOT_KEYS = [
   'ring',
   'back',
   'charm',
+  'belt',
 ];
 const ABILITY_BOOK_CATEGORY_HRID = '/item_categories/ability_book';
 const COMBAT_SCROLL_CATEGORY_HRID = '/item_categories/scroll';
@@ -290,6 +291,9 @@ function createItemIndex(itemDetailMap, equipmentTypeDetailMap, skillDetailMap) 
           name: option.name,
           itemLevel,
           ...(slotName === 'charm' ? { isCombatInert } : {}),
+          ...(slotName === 'belt'
+            ? { talismanSlots: Number(item?.equipmentDetail?.combatStats?.talismanSlots) || 0 }
+            : {}),
         });
       }
     }

@@ -81,6 +81,8 @@ function serializeBuff(buff) {
     ...(Number.isFinite(buff.startTime) ? { startTime: buff.startTime } : {}),
     ...(buff.multiplierForSkillHrid === undefined ? {} : { multiplierForSkillHrid: buff.multiplierForSkillHrid }),
     ...(buff.multiplierPerSkillLevel === undefined ? {} : { multiplierPerSkillLevel: buff.multiplierPerSkillLevel }),
+    ...(buff.ratioBoostCap === undefined ? {} : { ratioBoostCap: buff.ratioBoostCap }),
+    ...(buff.isPerDamageDealt ? { isPerDamageDealt: true } : {}),
   };
 }
 
@@ -94,6 +96,10 @@ function serializeAbilityEffect(effect) {
     damageRatio: assertFinite(effect.damageRatio, 'abilityEffect.damageRatio'),
     bonusAccuracyRatio: assertFinite(effect.bonusAccuracyRatio, 'abilityEffect.bonusAccuracyRatio'),
     armorDamageRatio: assertFinite(effect.armorDamageRatio, 'abilityEffect.armorDamageRatio'),
+    overallResistanceDamageRatio: assertFinite(
+      effect.overallResistanceDamageRatio ?? 0,
+      'abilityEffect.overallResistanceDamageRatio',
+    ),
     ...(effect.damageOverTimeRatio === undefined ? {} : { damageOverTimeRatio: effect.damageOverTimeRatio }),
     ...(effect.damageOverTimeDuration === undefined ? {} : { damageOverTimeDuration: effect.damageOverTimeDuration }),
     ...(effect.hpDrainRatio === undefined ? {} : { hpDrainRatio: effect.hpDrainRatio }),
@@ -117,6 +123,7 @@ function serializeAbility(ability) {
     cooldownDuration: assertFinite(ability.cooldownDuration, `ability ${ability.hrid}.cooldownDuration`),
     castDuration: assertFinite(ability.castDuration, `ability ${ability.hrid}.castDuration`),
     isSpecialAbility: Boolean(ability.isSpecialAbility),
+    isCharged: Boolean(ability.isCharged),
     abilityEffects: (ability.abilityEffects ?? []).map((effect) => serializeAbilityEffect(effect)),
     triggers: (ability.triggers ?? []).map((trigger) => serializeTrigger(trigger)),
     lastUsed: assertFinite(ability.lastUsed, `ability ${ability.hrid}.lastUsed`),
@@ -192,6 +199,7 @@ export function dumpUnitSpec(unit) {
       ? { twoHandHrid: unit.equipment['/equipment_types/two_hand'].hrid }
       : {}),
     enrageTime: Number.isFinite(unit.enrageTime) ? unit.enrageTime : 0,
+    isBoss: Boolean(unit.isBoss),
     experience: Number.isFinite(unit.experience) ? unit.experience : 0,
     // JS 玩家 DTO 顶层字段（`playerMapper` 按等级差计算；怪物缺省 0）。
     // 影响经验收益与掉落上下文桶的 `debuffOnLevelGap`。

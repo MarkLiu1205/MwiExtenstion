@@ -23,6 +23,13 @@ import {
 } from './triggerMapper.js';
 import { clampPositiveInteger, deepClone, isPlainObject, toFiniteNumber } from './utils.js';
 import { normalizeCombatScrolls } from '../shared/combatScrolls.js';
+import {
+  areTalismansEqual,
+  formatTalismanSummary,
+  getBeltTalismanSlotCount,
+  normalizeTalismans,
+  TALISMAN_SLOT_COUNT,
+} from '../shared/talismans.js';
 
 export const EQUIPMENT_SET_QUEUE_CHANGES_VERSION = 1;
 
@@ -36,6 +43,7 @@ export function createEquipmentSetSnapshotFromPlayer(player) {
   return {
     levels: deepClone(source.levels ?? {}),
     equipment: deepClone(source.equipment ?? {}),
+    talismans: normalizeTalismans(source.talismans),
     food: deepClone(source.food ?? ['', '', '']),
     drinks: deepClone(source.drinks ?? ['', '', '']),
     abilities: deepClone(
@@ -56,6 +64,22 @@ export function createEquipmentSetSnapshotFromPlayer(player) {
     // 静默禁用限时卷轴。
     combatScrolls: normalizeCombatScrolls(source.combatScrolls),
   };
+}
+
+function normalizeTalismanSlotIndex(rawIndex) {
+  const index = Math.floor(toFiniteNumber(rawIndex, -1));
+  return index >= 0 && index < TALISMAN_SLOT_COUNT ? index : -1;
+}
+
+function applyTalismanToSnapshot(snapshot, rawIndex, talisman) {
+  const index = normalizeTalismanSlotIndex(rawIndex);
+  if (index < 0) {
+    return false;
+  }
+  const talismans = normalizeTalismans(snapshot.talismans);
+  talismans[index] = talisman;
+  snapshot.talismans = normalizeTalismans(talismans);
+  return true;
 }
 
 export function normalizeEquipmentSetSnapshot(rawSet, fallbackPlayerId = '1') {
@@ -79,6 +103,8 @@ export function normalizeEquipmentSetSnapshot(rawSet, fallbackPlayerId = '1') {
       enhancementLevel: clampPositiveInteger(sourceSlot.enhancementLevel, 0),
     };
   }
+
+  normalized.talismans = normalizeTalismans(source.talismans);
 
   normalized.food = [0, 1, 2].map((index) => {
     const value = source.food?.[index] ?? source.food?.[String(index)] ?? '';
@@ -142,6 +168,11 @@ export function normalizeEquipmentSetQueueChangeTarget(rawTarget) {
       itemHrid: String(rawTarget.itemHrid || ''),
       enhancementLevel: clampPositiveInteger(rawTarget.enhancementLevel, 0),
     };
+  }
+
+  if (kind === 'talisman') {
+    const index = normalizeTalismanSlotIndex(rawTarget.index);
+    return index < 0 ? null : { kind: 'talisman', index, talisman: normalizeTalismans([rawTarget.talisman])[0] };
   }
 
   if (kind === 'food' || kind === 'drink') {
@@ -242,6 +273,13 @@ export function serializeQueueChangeToTarget(change) {
       slot: String(change.slot || ''),
       itemHrid: String(change.afterItemHrid || ''),
       enhancementLevel: Number(change.afterEnhancementLevel || 0),
+    });
+  }
+  if (change.kind === 'talisman') {
+    return normalizeEquipmentSetQueueChangeTarget({
+      kind: 'talisman',
+      index: change.index,
+      talisman: change.afterTalisman,
     });
   }
   if (change.kind === 'food' || change.kind === 'drink') {
@@ -347,6 +385,10 @@ export function applyQueueChangeTargetToSnapshot(snapshot, target) {
       enhancementLevel: clampPositiveInteger(target.enhancementLevel, 0),
     };
     return true;
+  }
+
+  if (target.kind === 'talisman') {
+    return applyTalismanToSnapshot(snapshot, target.index, target.talisman);
   }
 
   if (target.kind === 'food' || target.kind === 'drink') {
@@ -591,6 +633,20 @@ export function computeQueueChangeSummary(baselinePlayer, candidatePlayer) {
     }
   }
 
+  const beforeTalismans = normalizeTalismans(baseline?.talismans);
+  const afterTalismans = normalizeTalismans(candidate?.talismans);
+  for (let index = 0; index < TALISMAN_SLOT_COUNT; index++) {
+    const beforeTalisman = beforeTalismans[index];
+    const afterTalisman = afterTalismans[index];
+    if (areTalismansEqual(beforeTalisman, afterTalisman)) {
+      continue;
+    }
+    pushChange(
+      `Talisman ${index + 1}: ${formatTalismanSummary(beforeTalisman)} -> ${formatTalismanSummary(afterTalisman)}`,
+      { kind: 'talisman', index, beforeTalisman, afterTalisman },
+    );
+  }
+
   for (let i = 0; i < 3; i++) {
     const beforeFood = String(baseline?.food?.[i] || '');
     const afterFood = String(candidate?.food?.[i] || '');
@@ -772,6 +828,10 @@ export function applySingleQueueChange(snapshot, targetSnapshot, change) {
     return true;
   }
 
+  if (change.kind === 'talisman') {
+    return applyTalismanToSnapshot(snapshot, change.index, targetSnapshot?.talismans?.[change.index]);
+  }
+
   if (change.kind === 'food') {
     const index = Number(change.index);
     if (!Number.isInteger(index) || index < 0 || index > 2) {
@@ -900,6 +960,8 @@ function resolveQueueSlotIdentity(entry, identityKey) {
 //
 // 基准里没有的新身份（新增技能/食物）没有边，独立成组；被清空的槽位没有「新拿到的身份」，同样不产生边
 // ——两条互不相干的删除各自成组，变体粒度不丢。
+//
+// 符石依赖腰带开槽：基准腰带尚未开启的槽位，单独换符石不会生效（恒为 0%），因此与本轮的腰带变更合成一组。
 function buildAtomicQueueChangeGroups(baselineSnapshot, changes) {
   const list = Array.isArray(changes) ? changes : [];
   const parent = list.map((_, index) => index);
@@ -976,6 +1038,16 @@ function buildAtomicQueueChangeGroups(baselineSnapshot, changes) {
         continue;
       }
       union(index, ownerChangeIndex);
+    }
+  }
+
+  const beltChangeIndex = list.findIndex((change) => change?.kind === 'equipment' && change.slot === 'belt');
+  if (beltChangeIndex >= 0) {
+    const baselineSlotCount = getBeltTalismanSlotCount(baselineSnapshot?.equipment?.belt?.itemHrid);
+    for (let index = 0; index < list.length; index++) {
+      if (list[index]?.kind === 'talisman' && list[index].index >= baselineSlotCount) {
+        union(beltChangeIndex, index);
+      }
     }
   }
 

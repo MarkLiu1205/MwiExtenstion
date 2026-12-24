@@ -63,6 +63,10 @@ describe.runIf(wasmPackageBuilt)('wasm engine golden (combat main loop)', () => 
     expect(eventTypes.has('stunExpiration')).toBe(true);
     expect(eventTypes.has('combatStart')).toBe(true);
     expect(rustResult.resultCalls.some((call) => call.method === 'addConsumableUse')).toBe(true);
+    // 格挡为队友回血（2026-12-24 改版）。
+    expect(
+      rustResult.resultCalls.some((call) => call.method === 'addHitpointsGained' && call.args[1] === 'parry'),
+    ).toBe(true);
     expect(rustResult.units.some((unit) => unit.combatBuffKeys.length > 0)).toBe(true);
   });
 

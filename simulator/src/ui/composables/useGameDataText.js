@@ -13,6 +13,7 @@ import {
   resolveAbilityDefinition,
 } from '../../combatsimulator/abilityDefinitionResolver.js';
 import { getGuildShrineName as getIndexedGuildShrineName } from '../../shared/guildBuffs.js';
+import { getTalismanModifierFallbackName, getTalismanModifierStatKey } from '../../shared/talismans.js';
 import i18next from '../i18n/i18n.js';
 import { useI18nText } from './useI18nText.js';
 
@@ -179,6 +180,15 @@ export function useGameDataText() {
     return getOfficialGameText('combatStats', rawKey, coerceText(fallbackName));
   }
 
+  // 官方翻译只给合并词条（近战伤害、元素增幅等）单独命名，其余沿用战斗属性名。
+  function getTalismanModifierName(modifierHrid) {
+    const statName = getCombatStatName(
+      getTalismanModifierStatKey(modifierHrid),
+      getTalismanModifierFallbackName(modifierHrid),
+    );
+    return getOfficialGameText('talismanModifierNames', coerceText(modifierHrid), statName);
+  }
+
   function getItemName(itemHrid, fallbackName = '') {
     const rawHrid = coerceText(itemHrid).trim();
     const fallbackText = coerceText(fallbackName).trim();
@@ -237,6 +247,7 @@ export function useGameDataText() {
     getAchievementTierName,
     getBuffTypeName,
     getCombatStatName,
+    getTalismanModifierName,
     getEquipmentSlotName,
     getEquipmentTypeName,
     getGuildShrineName,

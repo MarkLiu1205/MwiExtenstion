@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import actionDetailMap from '../../combatsimulator/data/actionDetailMap.json';
 import abilityDetailMap from '../../combatsimulator/data/abilityDetailMap.json';
 import itemDetailMap from '../../combatsimulator/data/itemDetailMap.json';
 import {
@@ -371,16 +372,41 @@ describe('playerMapper', () => {
     expect(simulationPlayer.combatDetails.combatStats.combatDropQuantity).toBe(0);
   });
 
-  it('applies dungeon action buffs to combat preview players', () => {
+  it('applies zone action buffs to combat preview players', () => {
     const player = createEmptyPlayerConfig(1);
-
-    const basePreview = buildCombatPreviewData(player);
-    const dungeonPreview = buildCombatPreviewData(player, null, {
+    // 2026-12-24 起地牢不再自带经验加成，官方数据里已没有带增益的战斗区域；
+    // 这里临时放回一条，守住「区域增益进入预览」的通路。
+    const dungeonAction = actionDetailMap['/actions/combat/chimerical_den'];
+    const originalBuffs = dungeonAction.buffs;
+    const dungeonSettings = {
       mode: 'zone',
       zoneHrid: '/actions/combat/chimerical_den',
       difficultyTier: 0,
       useDungeon: true,
-    });
+    };
+    expect(
+      buildCombatPreviewData(player, null, dungeonSettings).player.combatDetails.combatStats.combatExperience,
+    ).toBe(0);
+    dungeonAction.buffs = [
+      {
+        uniqueHrid: '/buff_uniques/experience_action_buff',
+        typeHrid: '/buff_types/wisdom',
+        ratioBoost: 0,
+        ratioBoostLevelBonus: 0,
+        flatBoost: 0.2,
+        flatBoostLevelBonus: 0,
+        startTime: '0001-01-01T00:00:00Z',
+        duration: 0,
+      },
+    ];
+
+    const basePreview = buildCombatPreviewData(player);
+    let dungeonPreview;
+    try {
+      dungeonPreview = buildCombatPreviewData(player, null, dungeonSettings);
+    } finally {
+      dungeonAction.buffs = originalBuffs;
+    }
 
     expect(basePreview.player.combatDetails.combatStats.combatExperience).toBe(0);
     expect(dungeonPreview.player.combatDetails.combatStats.combatExperience).toBeCloseTo(0.2, 6);

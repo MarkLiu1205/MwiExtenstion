@@ -1695,5 +1695,72 @@ describe('importExportMapper', () => {
       // 食物固定 3 槽，缺槽补空串。
       expect(loadout.food).toEqual(['/items/basic_food', '', '']);
     });
+
+    it('把配装引用的符石 id 换成实际词条，当前装备的符石写进玩家配置', () => {
+      const fixture = createMainSiteCurrentCharacterFixture({
+        characterName: 'Talisman Hero',
+        characterTalismans: [
+          { id: 7, slotIndex: 1, modifiers: [{ hrid: '/talisman_modifiers/echo', grade: 2 }] },
+          { id: 8, slotIndex: 0, modifiers: [{ hrid: '/talisman_modifiers/threat', grade: 4 }] },
+        ],
+        characterLoadoutMap: { 'loadout-1': { name: 'Tank Set', talismanIdMap: { 1: 8, 2: 0, 3: 0 } } },
+      });
+
+      const { player } = importSoloConfig(
+        JSON.stringify(fixture),
+        createEmptyPlayerConfig(22),
+        createSimulationSettings(),
+      );
+
+      expect(player.talismans[0].modifiers[0]).toEqual({ modifierHrid: '/talisman_modifiers/echo', grade: 2 });
+      expect(player.loadouts[0].talismans[0].modifiers[0]).toEqual({
+        modifierHrid: '/talisman_modifiers/threat',
+        grade: 4,
+      });
+    });
+
+    it.each([
+      ['同一角色保留原有符石', 'Talisman Hero', true],
+      ['换成别的角色则清空', 'Another Hero', false],
+    ])('旧版脚本的载荷没有 characterTalismans：%s', (_label, characterName, shouldKeep) => {
+      const existingPlayer = createEmptyPlayerConfig(22);
+      const emptyTalismans = structuredClone(existingPlayer.talismans);
+      existingPlayer.name = 'Talisman Hero';
+      existingPlayer.talismans[0].modifiers[0] = { modifierHrid: '/talisman_modifiers/echo', grade: 5 };
+      const fixture = createMainSiteCurrentCharacterFixture({ characterName });
+      expect(fixture).not.toHaveProperty('characterTalismans');
+
+      const { player } = importSoloConfig(JSON.stringify(fixture), existingPlayer, createSimulationSettings());
+
+      expect(player.talismans).toEqual(shouldKeep ? existingPlayer.talismans : emptyTalismans);
+    });
+
+    it('分享档案读取 slottedTalismans；没有该字段就是空槽', () => {
+      const fixture = createMainSiteShareProfileFixture({ characterName: 'Shared Talisman Hero' });
+      const importProfile = (value) =>
+        importSoloConfig(JSON.stringify(value), createEmptyPlayerConfig(23), createSimulationSettings()).player;
+      expect(importProfile(fixture).talismans).toEqual(createEmptyPlayerConfig(23).talismans);
+
+      fixture.slottedTalismans = [
+        { id: 9, slotIndex: 3, modifiers: [{ hrid: '/talisman_modifiers/smite', grade: 6 }] },
+      ];
+      expect(importProfile(fixture).talismans[2].modifiers[0]).toEqual({
+        modifierHrid: '/talisman_modifiers/smite',
+        grade: 6,
+      });
+    });
+
+    it('导出再导入保留符石', () => {
+      const player = createEmptyPlayerConfig(24);
+      player.name = 'Round Trip Hero';
+      player.talismans[1].modifiers[2] = { modifierHrid: '/talisman_modifiers/fortify', grade: 3 };
+      const exported = exportSoloConfig(player, createSimulationSettings());
+      const { player: imported } = importSoloConfig(
+        typeof exported === 'string' ? exported : JSON.stringify(exported),
+        createEmptyPlayerConfig(24),
+        createSimulationSettings(),
+      );
+      expect(imported.talismans).toEqual(player.talismans);
+    });
   });
 });

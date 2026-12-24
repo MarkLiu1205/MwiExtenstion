@@ -703,10 +703,12 @@
       "item": "物品",
       "house_room": "房间",
       "skill": "技能",
-      "trigger": "触发器"
+      "trigger": "触发器",
+      "talisman": "符石"
     },
     "foodSlot": "食物槽 {{index}}",
     "drinkSlot": "饮料槽 {{index}}",
+    "talismanSlot": "符石槽 {{index}}",
     "abilitySlot": "技能槽 {{index}}",
     "houseRoomLevelChange": "{{name}}: 等级 {{from}} -> {{to}}",
     "triggerLabel": "触发器",
@@ -1261,6 +1263,12 @@
       "foodSlot": "食物 {{index}}",
       "drinkSlot": "饮品 {{index}}",
       "abilitySlot": "技能 {{index}}",
+      "talismans": {
+        "slot": "符石 {{index}}",
+        "modifier": "词条 {{index}}",
+        "grade": "等级",
+        "locked": "目前的腰带没有开启这个槽位"
+      },
       "abilityOrder": {
         "hint": "点击箭头按钮与相邻技能槽互换：特殊技能槽固定在最前。",
         "moveUp": "上移",

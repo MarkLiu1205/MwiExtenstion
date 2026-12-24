@@ -87,6 +87,26 @@ pub fn random_int(min: f64, max: f64, rng: &mut Mulberry32) -> f64 {
     }
 }
 
+/// 暴乱：对最后一个敌人的普攻增伤。
+const MAYHEM_LAST_ENEMY_DAMAGE: f64 = 0.05;
+/// 穿刺：对最后一个敌人的普攻额外护甲穿透。
+const PIERCE_LAST_ENEMY_ARMOR_PENETRATION: f64 = 0.1;
+/// 终结：目标生命低于此比例时增伤生效。
+const FINISHER_HITPOINTS_THRESHOLD: f64 = 0.5;
+/// 惩击：目标最大生命达到此值时取满增伤。
+const SMITE_FULL_MAX_HITPOINTS: f64 = 10_000.0;
+
+/// 反伤 / 报复的掷骰：可暴击（概率与暴伤取反击方面板，暴击取最大值）。
+/// 反击方没有暴击率时不消费随机数。
+fn roll_counter_damage(owner: &CombatUnit, min_damage: f64, max_damage: f64, rng: &mut Mulberry32) -> f64 {
+    let stats = &owner.combat_details.combat_stats;
+    if stats.critical_rate > 0.0 && rng.next_f64() < stats.critical_rate {
+        let critical_damage = max_damage * (1.0 + stats.critical_damage);
+        return random_int(critical_damage, critical_damage, rng);
+    }
+    random_int(min_damage, max_damage, rng)
+}
+
 /// 等价 JS `CombatUtilities.processAttack(source, target, abilityEffect = null)`。
 ///
 /// JS 对未知战斗风格 / 伤害类型抛 `new Error(...)`；Rust 侧没有 Result 返回通道，
@@ -96,6 +116,18 @@ pub fn process_attack(
     source: &mut CombatUnit,
     target: &mut CombatUnit,
     ability_effect: Option<&AbilityEffect>,
+    rng: &mut Mulberry32,
+) -> AttackResult {
+    process_attack_on_target(source, target, ability_effect, false, rng)
+}
+
+/// `process_attack` 的主体。`is_last_enemy`：目标是本次普攻存活敌人列表的最后一个
+/// （只有一个敌人时也成立），供暴乱 / 穿刺的附加效果使用。
+pub fn process_attack_on_target(
+    source: &mut CombatUnit,
+    target: &mut CombatUnit,
+    ability_effect: Option<&AbilityEffect>,
+    is_last_enemy: bool,
     rng: &mut Mulberry32,
 ) -> AttackResult {
     let _prof = crate::prof::start("attack.process");
@@ -142,6 +174,12 @@ pub fn process_attack(
             source_auto_attack_max_damage = source.combat_details.magic_max_damage;
             target_evasion_rating = target.combat_details.magic_evasion_rating;
         }
+        // 龙息：命中与伤害看施法者攻击等级，闪避看目标防御等级（技能说明原文）。
+        Hrid::COMBAT_STYLE_DRAGONBREATH => {
+            source_accuracy_rating = 10.0 + source.combat_details.attack_level;
+            source_auto_attack_max_damage = 10.0 + source.combat_details.attack_level;
+            target_evasion_rating = 10.0 + target.combat_details.defense_level;
+        }
         // 未知战斗风格（含技能效果缺字段 ⇒ undefined）：与 JS 一致地抛 Error 并带上原始值消息。
         other => std::panic::panic_any(UnitError::error(format!("Unknown combat style: {other}"))),
     }
@@ -150,10 +188,12 @@ pub fn process_attack(
     // `thornType` 在 JS 里本就是 `let thornType;`（五个合法伤害类型分支都会赋值）。
     let source_damage_multiplier: f64;
     let source_resistance: f64;
-    let source_penetration: f64;
+    let mut source_penetration: f64;
     let target_resistance: f64;
     let target_thorn_power: f64;
     let target_penetration: f64;
+    // 反伤享有反击方对应类型的增幅。
+    let target_amplify: f64;
     let thorn_type: &'static str;
 
     match damage_type {
@@ -164,6 +204,7 @@ pub fn process_attack(
             target_resistance = target.combat_details.total_armor;
             target_thorn_power = target.combat_details.combat_stats.physical_thorns;
             target_penetration = target.combat_details.combat_stats.armor_penetration;
+            target_amplify = target.combat_details.combat_stats.physical_amplify;
             thorn_type = "physicalThorns";
         }
         Hrid::DAMAGE_TYPE_WATER => {
@@ -173,6 +214,7 @@ pub fn process_attack(
             target_resistance = target.combat_details.total_water_resistance;
             target_thorn_power = target.combat_details.combat_stats.elemental_thorns;
             target_penetration = target.combat_details.combat_stats.water_penetration;
+            target_amplify = target.combat_details.combat_stats.water_amplify;
             thorn_type = "elementalThorns";
         }
         Hrid::DAMAGE_TYPE_NATURE => {
@@ -182,6 +224,7 @@ pub fn process_attack(
             target_resistance = target.combat_details.total_nature_resistance;
             target_thorn_power = target.combat_details.combat_stats.elemental_thorns;
             target_penetration = target.combat_details.combat_stats.nature_penetration;
+            target_amplify = target.combat_details.combat_stats.nature_amplify;
             thorn_type = "elementalThorns";
         }
         Hrid::DAMAGE_TYPE_FIRE => {
@@ -191,7 +234,20 @@ pub fn process_attack(
             target_resistance = target.combat_details.total_fire_resistance;
             target_thorn_power = target.combat_details.combat_stats.elemental_thorns;
             target_penetration = target.combat_details.combat_stats.fire_penetration;
+            target_amplify = target.combat_details.combat_stats.fire_amplify;
             thorn_type = "elementalThorns";
+        }
+        // 龙息：无增幅与穿透，由综合抗性减免（龙鳞咖啡的抗性叠加其上），不触发物理或元素荆棘。
+        Hrid::DAMAGE_TYPE_DRAGONBREATH => {
+            source_damage_multiplier = 1.0;
+            source_resistance = source.combat_details.overall_resistance();
+            source_penetration = 0.0;
+            target_resistance = target.combat_details.overall_resistance()
+                + target.combat_details.combat_stats.dragonbreath_resistance;
+            target_thorn_power = 0.0;
+            target_penetration = 0.0;
+            target_amplify = 0.0;
+            thorn_type = "";
         }
         other => std::panic::panic_any(UnitError::error(format!("Unknown damage type: {other}"))),
     }
@@ -225,7 +281,14 @@ pub fn process_attack(
     let base_damage_ratio = ability_effect.map_or(1.0, |effect| effect.damage_ratio);
 
     let armor_damage_ratio_flat =
-        ability_effect.map_or(0.0, |effect| effect.armor_damage_ratio * source.combat_details.total_armor);
+        ability_effect.map_or(0.0, |effect| {
+            let armor_damage = effect.armor_damage_ratio * source.combat_details.total_armor;
+            if effect.overall_resistance_damage_ratio > 0.0 {
+                armor_damage + effect.overall_resistance_damage_ratio * source.combat_details.overall_resistance()
+            } else {
+                armor_damage
+            }
+        });
 
     let mut source_min_damage = source_damage_multiplier * (1.0 + base_damage_flat + armor_damage_ratio_flat);
     let mut source_max_damage = source_damage_multiplier
@@ -235,6 +298,17 @@ pub fn process_attack(
         source_max_damage = source_max_damage * (1.0 + bonus_crit_damage);
         source_min_damage = source_max_damage;
         is_crit = true;
+        source_penetration += source.combat_details.combat_stats.shatter;
+    }
+
+    if ability_effect.is_none() {
+        let stats = &source.combat_details.combat_stats;
+        if stats.consistency > 0.0 {
+            source_min_damage = source_min_damage.max(source_max_damage * stats.consistency);
+        }
+        if is_last_enemy && stats.pierce > 0.0 && damage_type == Hrid::DAMAGE_TYPE_PHYSICAL {
+            source_penetration += PIERCE_LAST_ENEMY_ARMOR_PENETRATION;
+        }
     }
 
     let mut damage_roll = random_int(source_min_damage, source_max_damage, rng);
@@ -244,6 +318,21 @@ pub fn process_attack(
         damage_roll += damage_roll * source.combat_details.combat_stats.auto_attack_damage;
     } else {
         damage_roll *= 1.0 + source.combat_details.combat_stats.ability_damage;
+    }
+
+    let source_stats = &source.combat_details.combat_stats;
+    if ability_effect.is_none() && is_last_enemy && source_stats.mayhem > 0.0 {
+        damage_roll *= 1.0 + MAYHEM_LAST_ENEMY_DAMAGE;
+    }
+    if source_stats.finisher > 0.0
+        && target.combat_details.current_hitpoints
+            < target.combat_details.max_hitpoints * FINISHER_HITPOINTS_THRESHOLD
+    {
+        damage_roll *= 1.0 + source_stats.finisher;
+    }
+    if source_stats.smite > 0.0 {
+        let max_hitpoints_ratio = (target.combat_details.max_hitpoints / SMITE_FULL_MAX_HITPOINTS).min(1.0);
+        damage_roll *= 1.0 + source_stats.smite * max_hitpoints_ratio;
     }
 
     let mut damage_done = 0.0;
@@ -264,7 +353,15 @@ pub fn process_attack(
         }
 
         let mitigated_damage = (target_damage_taken_ratio * damage_roll).ceil();
-        damage_done = mitigated_damage.min(target.combat_details.current_hitpoints);
+        // 过量：储存的真实伤害不受减免，附加在这次命中上；击杀时再储存新的溢出伤害。
+        let total_damage = mitigated_damage + source.stored_overkill_damage;
+        source.stored_overkill_damage = 0.0;
+        let overkill = source.combat_details.combat_stats.overkill;
+        if overkill > 0.0 && total_damage > target.combat_details.current_hitpoints {
+            source.stored_overkill_damage =
+                ((total_damage - target.combat_details.current_hitpoints) * overkill).floor();
+        }
+        damage_done = total_damage.min(target.combat_details.current_hitpoints);
         target.combat_details.current_hitpoints -= damage_done;
     }
 
@@ -282,9 +379,11 @@ pub fn process_attack(
 
         let target_task_damage_multiplier = 1.0 + target.combat_details.combat_stats.task_damage;
         let source_damage_taken_multiplier = 1.0 + source.combat_details.combat_stats.damage_taken;
-        let target_damage_multiplier = target_task_damage_multiplier * source_damage_taken_multiplier;
+        let target_damage_multiplier =
+            target_task_damage_multiplier * source_damage_taken_multiplier * (1.0 + target_amplify);
 
-        let thorns_damage_roll = random_int(
+        let thorns_damage_roll = roll_counter_damage(
+            target,
             1.0,
             target_damage_multiplier
                 * target.combat_details.defensive_max_damage
@@ -319,7 +418,9 @@ pub fn process_attack(
 
             let target_task_damage_multiplier = 1.0 + target.combat_details.combat_stats.task_damage;
             let source_damage_taken_multiplier = 1.0 + source.combat_details.combat_stats.damage_taken;
-            let retaliation_damage_multiplier = target_task_damage_multiplier * source_damage_taken_multiplier;
+            let retaliation_damage_multiplier = target_task_damage_multiplier
+                * source_damage_taken_multiplier
+                * (1.0 + target.combat_details.combat_stats.physical_amplify);
 
             let mut premitigated_damage = damage_roll;
             premitigated_damage = premitigated_damage.min(target.combat_details.defensive_max_damage * 5.0);
@@ -331,7 +432,8 @@ pub fn process_attack(
                 * target.combat_details.combat_stats.retaliation
                 * (target.combat_details.defensive_max_damage + premitigated_damage);
 
-            let retaliation_damage_roll = random_int(retaliation_min_damage, retaliation_max_damage, rng);
+            let retaliation_damage_roll =
+                roll_counter_damage(target, retaliation_min_damage, retaliation_max_damage, rng);
             let mitigated_retaliation_damage = (source_damage_taken_ratio * retaliation_damage_roll).ceil();
             retaliation_damage_done = mitigated_retaliation_damage.min(source.combat_details.current_hitpoints);
             source.combat_details.current_hitpoints -= retaliation_damage_done;
@@ -500,6 +602,7 @@ mod tests {
             damage_ratio: 1.0,
             bonus_accuracy_ratio: 0.0,
             armor_damage_ratio: 0.0,
+            overall_resistance_damage_ratio: 0.0,
             damage_over_time_ratio: None,
             damage_over_time_duration: None,
             hp_drain_ratio: None,
@@ -1080,5 +1183,196 @@ mod tests {
         for (total_value, total_ticks, current_tick, expected) in cases {
             assert_eq!(calculate_tick_value(total_value, total_ticks, current_tick), expected);
         }
+    }
+
+    // -----------------------------------------------------------------------
+    // 2026-12-24 改版：符石特殊词条、龙息、反击暴击
+    // -----------------------------------------------------------------------
+
+    /// 必中且必打出最大伤害 100（必暴击、暴伤 0）；目标护甲 0、生命 400。
+    fn fixed_damage_attacker() -> CombatUnit {
+        let mut unit = CombatUnit::default();
+        unit.combat_details.smash_accuracy_rating = 1.0e12;
+        unit.combat_details.smash_max_damage = 100.0;
+        unit.combat_details.combat_stats.critical_rate = 1.0;
+        unit.combat_details.current_hitpoints = 10_000.0;
+        unit.combat_details.max_hitpoints = 10_000.0;
+        unit
+    }
+
+    fn defender(total_armor: f64, current_hitpoints: f64, max_hitpoints: f64) -> CombatUnit {
+        let mut unit = CombatUnit::default();
+        unit.combat_details.smash_evasion_rating = 1.0;
+        unit.combat_details.total_armor = total_armor;
+        unit.combat_details.current_hitpoints = current_hitpoints;
+        unit.combat_details.max_hitpoints = max_hitpoints;
+        unit
+    }
+
+    fn smash_effect() -> AbilityEffect {
+        AbilityEffect {
+            combat_style_hrid: Some(Hrid::COMBAT_STYLE_SMASH),
+            damage_type: Some(Hrid::DAMAGE_TYPE_PHYSICAL),
+            ..base_ability_effect()
+        }
+    }
+
+    #[test]
+    fn finisher_applies_only_below_half_hitpoints() {
+        for (current_hitpoints, expected_damage) in [(400.0, 100.0), (200.0, 100.0), (199.0, 120.0)] {
+            let mut source = fixed_damage_attacker();
+            source.combat_details.combat_stats.finisher = 0.2;
+            let mut target = defender(0.0, current_hitpoints, 400.0);
+            let result = process_attack(&mut source, &mut target, None, &mut Mulberry32::new(1));
+            assert_eq!(result.damage_done, expected_damage, "{current_hitpoints}");
+        }
+    }
+
+    #[test]
+    fn smite_scales_with_target_max_hitpoints_up_to_ten_thousand() {
+        for (max_hitpoints, expected_damage) in [(5_000.0, 125.0), (10_000.0, 150.0), (90_000.0, 150.0)] {
+            let mut source = fixed_damage_attacker();
+            source.combat_details.combat_stats.smite = 0.5;
+            let mut target = defender(0.0, max_hitpoints, max_hitpoints);
+            let result = process_attack(&mut source, &mut target, None, &mut Mulberry32::new(1));
+            assert_eq!(result.damage_done, expected_damage, "{max_hitpoints}");
+        }
+    }
+
+    #[test]
+    fn shatter_adds_penetration_only_on_critical_hits() {
+        let mut source = fixed_damage_attacker();
+        source.combat_details.combat_stats.shatter = 1.0;
+        let mut target = defender(100.0, 400.0, 400.0);
+        let critical = process_attack(&mut source, &mut target, None, &mut Mulberry32::new(1));
+        assert!(critical.is_crit);
+        // 护甲 100 → 50：ceil(100 × 100 / 150)。
+        assert_eq!(critical.damage_done, 67.0);
+
+        source.combat_details.combat_stats.critical_rate = 0.0;
+        let mut with_shatter = defender(100.0, 400.0, 400.0);
+        let with_result = process_attack(&mut source, &mut with_shatter, None, &mut Mulberry32::new(1));
+        source.combat_details.combat_stats.shatter = 0.0;
+        let mut without_shatter = defender(100.0, 400.0, 400.0);
+        let without_result = process_attack(&mut source, &mut without_shatter, None, &mut Mulberry32::new(1));
+        assert!(!with_result.is_crit);
+        assert_eq!(with_result, without_result);
+    }
+
+    #[test]
+    fn consistency_raises_the_auto_attack_minimum_but_not_abilities() {
+        let mut source = fixed_damage_attacker();
+        source.combat_details.combat_stats.critical_rate = 0.0;
+        source.combat_details.combat_stats.consistency = 0.8;
+        let effect = smash_effect();
+        let mut lowest_ability_damage = f64::INFINITY;
+        let mut rng = Mulberry32::new(5);
+        for _ in 0..300 {
+            let auto_attack = process_attack(&mut source, &mut defender(0.0, 400.0, 400.0), None, &mut rng);
+            assert!((80.0..=100.0).contains(&auto_attack.damage_done), "{}", auto_attack.damage_done);
+            let ability = process_attack(&mut source, &mut defender(0.0, 400.0, 400.0), Some(&effect), &mut rng);
+            lowest_ability_damage = lowest_ability_damage.min(ability.damage_done);
+        }
+        assert!(lowest_ability_damage < 20.0, "技能仍可打出低伤害：{lowest_ability_damage}");
+    }
+
+    #[test]
+    fn overkill_stores_excess_damage_for_the_next_hit_as_true_damage() {
+        let mut source = fixed_damage_attacker();
+        source.combat_details.combat_stats.overkill = 0.5;
+        let mut rng = Mulberry32::new(1);
+        let kill = process_attack(&mut source, &mut defender(0.0, 40.0, 400.0), None, &mut rng);
+        assert_eq!(kill.damage_done, 40.0);
+        assert_eq!(source.stored_overkill_damage, 30.0);
+
+        // 护甲 100 只减免本体的 100 → 50，储存的 30 不受减免。
+        let next = process_attack(&mut source, &mut defender(100.0, 400.0, 400.0), None, &mut rng);
+        assert_eq!(next.damage_done, 80.0);
+        assert_eq!(source.stored_overkill_damage, 0.0);
+    }
+
+    #[test]
+    fn mayhem_and_pierce_bonuses_need_the_last_enemy_and_an_auto_attack() {
+        let effect = smash_effect();
+        let attack = |mayhem: f64, pierce: f64, ability: Option<&AbilityEffect>, is_last_enemy: bool| {
+            let mut source = fixed_damage_attacker();
+            source.combat_details.combat_stats.mayhem = mayhem;
+            source.combat_details.combat_stats.pierce = pierce;
+            let mut target = defender(100.0, 400.0, 400.0);
+            process_attack_on_target(&mut source, &mut target, ability, is_last_enemy, &mut Mulberry32::new(1)).damage_done
+        };
+        assert_eq!(attack(0.0, 0.0, None, true), 50.0);
+        assert_eq!(attack(0.5, 0.0, None, false), 50.0);
+        // 100 × 1.05 × 0.5 = 52.5 → 53。
+        assert_eq!(attack(0.5, 0.0, None, true), 53.0);
+        assert_eq!(attack(0.0, 0.5, None, false), 50.0);
+        // 护甲 100 / 1.1 → ceil(100 × 100 / 190.9) = 53。
+        assert_eq!(attack(0.0, 0.5, None, true), 53.0);
+        assert_eq!(attack(0.5, 0.5, Some(&effect), true), 50.0);
+    }
+
+    #[test]
+    fn thorns_and_retaliation_use_the_defenders_critical_and_amplify() {
+        let counter_damage = |critical_rate: f64, critical_damage: f64, amplify: f64| {
+            let mut source = fixed_damage_attacker();
+            source.combat_details.smash_evasion_rating = 1.0;
+            let mut target = defender(0.0, 400.0, 400.0);
+            target.combat_details.defensive_max_damage = 100.0;
+            target.combat_details.smash_accuracy_rating = 1.0e12;
+            target.combat_details.combat_stats.physical_thorns = 1.0;
+            target.combat_details.combat_stats.retaliation = 1.0;
+            target.combat_details.combat_stats.critical_rate = critical_rate;
+            target.combat_details.combat_stats.critical_damage = critical_damage;
+            target.combat_details.combat_stats.physical_amplify = amplify;
+            let result = process_attack(&mut source, &mut target, None, &mut Mulberry32::new(3));
+            (result.thorn_damage_done, result.retaliation_damage_done)
+        };
+        // 荆棘上限 100；报复上限 = 防御伤害 100 + 受击 100。
+        assert_eq!(counter_damage(1.0, 0.0, 0.0), (100.0, 200.0));
+        assert_eq!(counter_damage(1.0, 0.5, 0.0), (150.0, 300.0));
+        assert_eq!(counter_damage(1.0, 0.0, 0.25), (125.0, 250.0));
+        let (thorns, retaliation) = counter_damage(0.0, 0.5, 0.0);
+        assert!(thorns <= 100.0 && retaliation <= 200.0, "无暴击率时不会暴击");
+    }
+
+    #[test]
+    fn dragonbreath_uses_levels_and_overall_resistance_without_thorns() {
+        let effect = AbilityEffect {
+            combat_style_hrid: Some(Hrid::COMBAT_STYLE_DRAGONBREATH),
+            damage_type: Some(Hrid::DAMAGE_TYPE_DRAGONBREATH),
+            ..base_ability_effect()
+        };
+        for (dragonbreath_resistance, expected_damage) in [(0.0, 5_000.0), (400.0, 1_667.0)] {
+            let mut source = CombatUnit::default();
+            source.combat_details.attack_level = 9_990.0;
+            source.combat_details.combat_stats.critical_rate = 1.0;
+            source.combat_details.current_hitpoints = 1_000.0;
+            let mut target = defender(80.0, 90_000.0, 90_000.0);
+            target.combat_details.defense_level = 0.0;
+            target.combat_details.total_water_resistance = 60.0;
+            target.combat_details.total_nature_resistance = 120.0;
+            target.combat_details.total_fire_resistance = 180.0;
+            target.combat_details.defensive_max_damage = 100.0;
+            target.combat_details.combat_stats.physical_thorns = 1.0;
+            target.combat_details.combat_stats.elemental_thorns = 1.0;
+            target.combat_details.combat_stats.dragonbreath_resistance = dragonbreath_resistance;
+            assert_eq!(target.combat_details.overall_resistance(), 100.0);
+            let result = process_attack(&mut source, &mut target, Some(&effect), &mut Mulberry32::new(1));
+            assert!(result.did_hit);
+            assert_eq!(result.damage_done, expected_damage);
+            assert_eq!(result.thorn_damage_done, 0.0);
+        }
+    }
+
+    #[test]
+    fn units_without_the_new_stats_draw_no_extra_random_numbers() {
+        // 暴击判定 + 伤害掷骰(2 抽) + 命中判定 = 4 抽，与改版前一致。
+        let mut rng = Mulberry32::new(0);
+        process_attack_on_target(&mut smash_attacker(), &mut armor_target(), None, true, &mut rng);
+        let mut reference = Mulberry32::new(0);
+        for _ in 0..4 {
+            reference.next_f64();
+        }
+        assert_eq!(rng.next_f64(), reference.next_f64());
     }
 }

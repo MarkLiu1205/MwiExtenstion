@@ -20,6 +20,12 @@ import { combatGuildBuffDetails, getGuildBuffMaxLevel, normalizeGuildBuffLevels 
 import { sanitizeTriggerList, sanitizeTriggerMap } from './triggerMapper.js';
 import { normalizeCombatScrolls } from '../shared/combatScrolls.js';
 import {
+  createEmptyTalismans,
+  mapLoadoutTalismans,
+  mapSlottedTalismans,
+  normalizeTalismans,
+} from '../shared/talismans.js';
+import {
   COMBAT_LABYRINTH_SHOP_UPGRADES,
   normalizeLabyrinthShopUpgrades,
   readLabyrinthShopUpgradeLevel,
@@ -217,6 +223,14 @@ function isSamePlayerIdentity(source, fallback) {
   return sourceName === fallbackName;
 }
 
+// 旧存档 / 旧版主站脚本的载荷没有符石：同一角色保留现有符石，换角色则清空，避免沿用别人的符石。
+function resolveImportedTalismans(source, fallback) {
+  if (Object.prototype.hasOwnProperty.call(source, 'talismans')) {
+    return normalizeTalismans(source.talismans);
+  }
+  return isSamePlayerIdentity(source, fallback) ? normalizeTalismans(fallback.talismans) : createEmptyTalismans();
+}
+
 function sanitizePlayerConfig(
   raw,
   fallbackPlayer,
@@ -246,6 +260,8 @@ function sanitizePlayerConfig(
       enhancementLevel: clampEnhancementLevel(sourceSlot.enhancementLevel),
     };
   }
+
+  normalized.talismans = resolveImportedTalismans(source, fallback);
 
   normalized.food = [0, 1, 2].map((index) => String(source.food?.[index] || ''));
   normalized.drinks = [0, 1, 2].map((index) => normalizeDrinkSlotValue(source.drinks?.[index]));
@@ -556,7 +572,7 @@ function parseShareableLoadoutWearableHash(wearableHash) {
 // 按技能 hrid 从玩家当前配置取等级。
 // 未携带配装字段时返回 undefined（调用方保留现有配置）；携带但为空（玩家未建
 // 配装）返回 [] 整包覆盖。
-function extractShareableLoadouts(loadoutSource) {
+function extractShareableLoadouts(loadoutSource, characterTalismans = []) {
   const loadoutMap =
     loadoutSource && typeof loadoutSource === 'object' && !Array.isArray(loadoutSource) ? loadoutSource : null;
   if (!loadoutMap || Object.keys(loadoutMap).length === 0) {
@@ -626,6 +642,7 @@ function extractShareableLoadouts(loadoutSource) {
       isDefault: rawLoadout.isDefault === true,
       ordinal: Math.floor(toFiniteNumber(rawLoadout.ordinal, 0)),
       equipment,
+      talismans: mapLoadoutTalismans(rawLoadout.talismanIdMap, characterTalismans),
       food: [0, 1, 2].map((index) => String(rawLoadout.foodItemHrids?.[index] || '')),
       drinks: [0, 1, 2].map((index) => normalizeDrinkSlotValue(rawLoadout.drinkItemHrids?.[index])),
       abilities,
@@ -1419,6 +1436,8 @@ function importShareableProfile(parsed, existingPlayer, existingSimulationSettin
     levels: Object.fromEntries(LEVEL_KEYS.map((key) => [key, 1])),
     skillExperience: createEmptySkillExperienceMap(),
     equipment: {},
+    // 官方档案把已装备的符石放在 slottedTalismans；没有该字段就是没装备。
+    talismans: mapSlottedTalismans(profile?.slottedTalismans),
     food: extractShareableFoodItemHrids(candidateLoadouts, parsed),
     drinks: extractShareableDrinkItemHrids(candidateLoadouts, parsed),
     craftingTeaSlots: sanitizeCraftingTeaSlots(parsed?.actionTypeDrinkSlotsMap),
@@ -1646,7 +1665,11 @@ function importMainSiteCurrentCharacter(parsed, existingPlayer, existingSimulati
   // 配装快照：单人快照路径经白名单携带 characterLoadoutMap（官方 init_character_data
   // 内嵌该字段）。旧版脚本载荷缺失该字段时保留现有配置。
   if (Object.prototype.hasOwnProperty.call(parsed || {}, 'characterLoadoutMap')) {
-    rawPlayer.loadouts = extractShareableLoadouts(parsed.characterLoadoutMap);
+    rawPlayer.loadouts = extractShareableLoadouts(parsed.characterLoadoutMap, parsed.characterTalismans);
+  }
+
+  if (Array.isArray(parsed?.characterTalismans)) {
+    rawPlayer.talismans = mapSlottedTalismans(parsed.characterTalismans);
   }
 
   const houseRooms = extractShareableHouseRooms(parsed, fallbackPlayer);

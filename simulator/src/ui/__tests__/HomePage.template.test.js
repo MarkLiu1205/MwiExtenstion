@@ -92,10 +92,11 @@ describe('Home workspace tabs', () => {
 
   it('groups build controls in base and isolates derived attributes', () => {
     // 配装切换控件嵌在 HomeSimulationPanel 的角色档案区块内（不占 HomePage 的 base 挂载位）。
-    expect(sources.page.match(/activeWorkspaceTab === 'base'/g)).toHaveLength(3);
+    expect(sources.page.match(/activeWorkspaceTab === 'base'/g)).toHaveLength(4);
     expect(sources.page).toContain("activeWorkspaceTab === 'advanced'");
     expect(sources.page).not.toContain("activeWorkspaceTab === 'build'");
     expect(sources.equipment).toContain("getOfficialGameText('equipmentPanel', 'title', 'Equipment')");
+    expect(sources.page).toContain('<HomeTalismanPanel');
     expect(sources.loadout).toContain("t('common:vue.home.foodDrinksTitle', 'Food & Drinks')");
     expect(sources.loadout).toContain("getOfficialGameText('abilitiesPanel', 'title', 'Abilities')");
   });

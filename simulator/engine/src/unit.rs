@@ -80,6 +80,7 @@ impl std::fmt::Display for UnitError {
     }
 }
 
+
 /// 战斗数值面板（等价 JS `combatDetails.combatStats` 全字段）。
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -173,6 +174,31 @@ pub struct CombatStats {
     pub ability_haste: Option<f64>,
     pub max_hitpoints_ratio: f64,
     pub max_manapoints_ratio: f64,
+    // 2026-12-24 改版新增的装备 / 符石效果；为 0 时不序列化，保持旧快照形状。
+    /// 终结：对生命低于 50% 的敌人增伤。
+    #[serde(default)]
+    pub finisher: f64,
+    /// 惩击：按目标最大生命增伤。
+    #[serde(default)]
+    pub smite: f64,
+    /// 破碎：暴击时获得护甲与抗性穿透。
+    #[serde(default)]
+    pub shatter: f64,
+    /// 过量：击杀溢出伤害的储存比例。
+    #[serde(default)]
+    pub overkill: f64,
+    /// 回响：施法后半强度重放的概率。
+    #[serde(default)]
+    pub echo: f64,
+    /// 固守：受击后每层护甲与抗性比例。
+    #[serde(default)]
+    pub fortify: f64,
+    /// 稳定：普攻最低伤害占最大伤害的比例。
+    #[serde(default)]
+    pub consistency: f64,
+    /// 龙鳞咖啡：仅对龙息生效的额外抗性。
+    #[serde(default)]
+    pub dragonbreath_resistance: f64,
 }
 
 impl Default for CombatStats {
@@ -260,6 +286,14 @@ impl Default for CombatStats {
             ability_haste: None,
             max_hitpoints_ratio: 0.0,
             max_manapoints_ratio: 0.0,
+            finisher: 0.0,
+            smite: 0.0,
+            shatter: 0.0,
+            overkill: 0.0,
+            echo: 0.0,
+            fortify: 0.0,
+            consistency: 0.0,
+            dragonbreath_resistance: 0.0,
         }
     }
 }
@@ -362,6 +396,14 @@ combat_stats_numeric_fields! {
     ranged_experience => "rangedExperience",
     magic_experience => "magicExperience",
     retaliation => "retaliation",
+    finisher => "finisher",
+    smite => "smite",
+    shatter => "shatter",
+    overkill => "overkill",
+    echo => "echo",
+    fortify => "fortify",
+    consistency => "consistency",
+    dragonbreath_resistance => "dragonbreathResistance",
     max_hitpoints_ratio => "maxHitpointsRatio",
     max_manapoints_ratio => "maxManapointsRatio",
 }
@@ -434,6 +476,15 @@ pub struct CombatDetails {
     pub tenacity: f64,
     pub total_threat: f64,
     pub combat_stats: CombatStats,
+}
+
+impl CombatDetails {
+    /// 综合抗性 =（护甲 + 三系抗性平均）/ 2。
+    pub fn overall_resistance(&self) -> f64 {
+        let average_elemental_resistance =
+            (self.total_water_resistance + self.total_nature_resistance + self.total_fire_resistance) / 3.0;
+        (self.total_armor + average_elemental_resistance) / 2.0
+    }
 }
 
 impl Default for CombatDetails {
@@ -549,6 +600,9 @@ pub struct SettlementBoosts {
     pub threat: BuffBoost,
     pub retaliation: BuffBoost,
     pub tenacity: BuffBoost,
+    pub dragonbreath_resistance: BuffBoost,
+    /// 固守层数与挑衅破防：同时作用于护甲与三系抗性的比例加成。
+    pub all_resistance: BuffBoost,
 }
 
 /// `type_hrid` → 槽位的可变引用分派目标。
@@ -635,6 +689,8 @@ impl SettlementBoosts {
         self.threat = BuffBoost::ZERO;
         self.retaliation = BuffBoost::ZERO;
         self.tenacity = BuffBoost::ZERO;
+        self.dragonbreath_resistance = BuffBoost::ZERO;
+        self.all_resistance = BuffBoost::ZERO;
     }
 
     /// 结算体消费的 40 个 `type_hrid` → 槽位；其余类型返回 `None`（跳过）。
@@ -682,6 +738,8 @@ impl SettlementBoosts {
             Hrid::BUFF_TYPE_THREAT => Slot::Sum(&mut self.threat),
             Hrid::BUFF_TYPE_RETALIATION => Slot::Sum(&mut self.retaliation),
             Hrid::BUFF_TYPE_TENACITY => Slot::Sum(&mut self.tenacity),
+            Hrid::BUFF_TYPE_DRAGONBREATH_RESISTANCE => Slot::Sum(&mut self.dragonbreath_resistance),
+            Hrid::BUFF_TYPE_FORTIFY | Hrid::BUFF_TYPE_EXPOSED => Slot::Sum(&mut self.all_resistance),
             _ => return None,
         })
     }
@@ -727,6 +785,8 @@ pub struct RawBuffInput {
     pub multiplier_for_skill_hrid: Option<Hrid>,
     #[serde(default)]
     pub multiplier_per_skill_level: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ratio_boost_cap: Option<f64>,
 }
 
 /// 玩家配置的战斗卷轴行（JS `normalizeCombatScrolls` 后的 `{ itemHrid: { quantity } }`
@@ -809,6 +869,15 @@ pub struct CombatUnit {
     pub weaken_percentage: f64,
     /// JS 模拟器写入的 `source.weakenExpireTime`（写入后无读取点，仅保持状态完整）。
     pub weaken_expire_time: Option<f64>,
+    /// 首领怪物（官方数据 `isBoss`），供 `boss_status` 触发条件读取。
+    pub is_boss: bool,
+    /// 当前蓄力技能的结束时刻；重新排程、眩晕或重置时清空。
+    pub charge_end_time: Option<f64>,
+    /// 过量效果储存、待下一次成功直接攻击附加的真实伤害。
+    pub stored_overkill_damage: f64,
+    /// 固守当前层数与失效时刻。
+    pub fortify_stacks: f64,
+    pub fortify_expire_time: f64,
     /// 技能槽（JS 固定 4 个，未装备为 null）。
     ///
     /// 注：曾试验把这里改成 `Rc<Ability>`（省掉施法路径的快照深拷贝）：原生 prof 快约 11%，
@@ -868,6 +937,11 @@ impl Default for CombatUnit {
             hrid: Hrid::EMPTY,
             is_weakened: false,
             weaken_percentage: 0.0,
+            is_boss: false,
+            charge_end_time: None,
+            stored_overkill_damage: 0.0,
+            fortify_stacks: 0.0,
+            fortify_expire_time: 0.0,
             weaken_expire_time: None,
             abilities: vec![None, None, None, None],
             food: vec![None, None, None],
@@ -967,6 +1041,8 @@ fn raw_buff_from_input(input: &RawBuffInput, start_time: Option<f64>) -> Buff {
         start_time,
         multiplier_for_skill_hrid: input.multiplier_for_skill_hrid.unwrap_or(Hrid::EMPTY),
         multiplier_per_skill_level: input.multiplier_per_skill_level.unwrap_or(0.0),
+        ratio_boost_cap: input.ratio_boost_cap,
+        is_per_damage_dealt: false,
     }
 }
 
@@ -1048,6 +1124,11 @@ impl CombatUnit {
         self.is_weakened = false;
         self.weaken_percentage = 0.0;
         self.weaken_expire_time = None;
+        self.is_boss = false;
+        self.charge_end_time = None;
+        self.stored_overkill_damage = 0.0;
+        self.fortify_stacks = 0.0;
+        self.fortify_expire_time = 0.0;
         if clear_loadout_slots {
             // Vec 容量保留：先按默认槽位数截断/补齐，再逐槽清空（旧值随之释放）。
             self.abilities.resize(4, None);
@@ -1225,7 +1306,9 @@ impl CombatUnit {
             cd.ranged_evasion_rating += base_ranged_evasion * boost.ratio_boost;
         }
 
-        cd.combat_stats.damage_taken = boosts.damage_taken.flat_boost;
+        // 基准只含符石「减伤」，其余单位恒为 0。
+        cd.combat_stats.damage_taken += boosts.damage_taken.flat_boost;
+        cd.combat_stats.dragonbreath_resistance += boosts.dragonbreath_resistance.flat_boost;
 
         cd.magic_accuracy_rating = (10.0 + cd.attack_level)
             * (1.0 + cd.combat_stats.magic_accuracy)
@@ -1257,11 +1340,15 @@ impl CombatUnit {
         let attack_interval_ratio_boost = boosts.attack_speed.ratio_boost;
         cd.combat_stats.attack_interval /= 1.0 + attack_interval_ratio_boost;
 
+        let all_resistance_ratio = boosts.all_resistance.ratio_boost;
         let base_armor = 0.2 * cd.defense_level + cd.combat_stats.armor;
         cd.total_armor = base_armor;
         for boost in &boosts.armor {
             cd.total_armor += boost.flat_boost;
             cd.total_armor += base_armor * boost.ratio_boost;
+        }
+        if all_resistance_ratio != 0.0 {
+            cd.total_armor += base_armor * all_resistance_ratio;
         }
 
         let base_water_resistance = 0.2 * cd.defense_level + cd.combat_stats.water_resistance;
@@ -1270,6 +1357,9 @@ impl CombatUnit {
             cd.total_water_resistance += boost.flat_boost;
             cd.total_water_resistance += base_water_resistance * boost.ratio_boost;
         }
+        if all_resistance_ratio != 0.0 {
+            cd.total_water_resistance += base_water_resistance * all_resistance_ratio;
+        }
 
         let base_nature_resistance = 0.2 * cd.defense_level + cd.combat_stats.nature_resistance;
         cd.total_nature_resistance = base_nature_resistance;
@@ -1277,12 +1367,18 @@ impl CombatUnit {
             cd.total_nature_resistance += boost.flat_boost;
             cd.total_nature_resistance += base_nature_resistance * boost.ratio_boost;
         }
+        if all_resistance_ratio != 0.0 {
+            cd.total_nature_resistance += base_nature_resistance * all_resistance_ratio;
+        }
 
         let base_fire_resistance = 0.2 * cd.defense_level + cd.combat_stats.fire_resistance;
         cd.total_fire_resistance = base_fire_resistance;
         for boost in &boosts.fire_resistance {
             cd.total_fire_resistance += boost.flat_boost;
             cd.total_fire_resistance += base_fire_resistance * boost.ratio_boost;
+        }
+        if all_resistance_ratio != 0.0 {
+            cd.total_fire_resistance += base_fire_resistance * all_resistance_ratio;
         }
 
         let hp_regen_boosts = boosts.hp_regen;
@@ -1368,6 +1464,8 @@ impl CombatUnit {
             start_time: Some(current_time),
             multiplier_for_skill_hrid: input.multiplier_for_skill_hrid.unwrap_or(Hrid::EMPTY),
             multiplier_per_skill_level: input.multiplier_per_skill_level.unwrap_or(0.0),
+            ratio_boost_cap: input.ratio_boost_cap,
+            is_per_damage_dealt: false,
         };
         let source_key = source_hrid.unwrap_or(Hrid::DEFAULT);
         let expires_at = current_time + duration;
@@ -1745,11 +1843,12 @@ impl CombatUnit {
         self.silence_expire_time = None;
         self.is_blinded = false;
         self.blind_expire_time = None;
-        self.combat_details.combat_stats.damage_taken = 0.0;
+        self.charge_end_time = None;
+        self.combat_details.combat_stats.damage_taken =
+            self.class_base_combat_stats.as_ref().map_or(0.0, |class_base| class_base.damage_taken);
         if let Some(class_base) = &self.class_base_combat_stats {
-            let mut base = class_base.clone();
-            base.damage_taken = 0.0;
-            self.base_combat_stats = Some(base);
+            // 符石「减伤」是类自有基准的一部分，随快照恢复；诅咒等临时增伤来自 combat_buffs，不在此列。
+            self.base_combat_stats = Some(class_base.clone());
         } else {
             self.refresh_base_combat_stats();
         }
@@ -1978,6 +2077,8 @@ mod tests {
                 start_time: Some(50.0),
                 multiplier_for_skill_hrid: Hrid::EMPTY,
                 multiplier_per_skill_level: 0.0,
+                ratio_boost_cap: None,
+                is_per_damage_dealt: false,
             },
         );
         assert!(!unit.remove_expired_buffs(149.0, false).expect("scans"));

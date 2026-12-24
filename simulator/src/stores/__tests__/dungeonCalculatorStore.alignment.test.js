@@ -93,7 +93,7 @@ describe('dungeonCalculatorStore 配置模型（对齐口径）', () => {
     });
 
     it('脚本逐档精炼率常量与钥匙来源白名单冻结且取值域一致', () => {
-      expect(SCRIPT_REFINEMENT_RATE_BY_TIER).toEqual({ 0: 0, 1: 0.33, 2: 1.0 });
+      expect(SCRIPT_REFINEMENT_RATE_BY_TIER).toEqual({ 0: 0, 1: 0.36, 2: 1.0 });
       expect(Object.isFrozen(SCRIPT_REFINEMENT_RATE_BY_TIER)).toBe(true);
       // 钥匙来源只保留 market / craft（hybrid 已移除，2026-10-12 用户裁决）。
       expect(DUNGEON_KEY_SOURCES).toEqual(['market', 'craft']);
@@ -364,7 +364,7 @@ describe('dungeonCalculatorStore 配置模型（对齐口径）', () => {
   });
 
   describe('buildParams 映射（经 result 回显）', () => {
-    it('精炼率固定脚本共识：T0/T1/T2 = 0 / 0.33 / 1（config 无相关字段）', () => {
+    it('精炼率固定脚本共识：T0/T1/T2 = 0 / 0.36 / 1（config 无相关字段）', () => {
       const { calculator } = createStores();
       // 口径固定：config 不再携带 mode/override，引擎按 SCRIPT_REFINEMENT_RATE_BY_TIER 逐档取值。
       expect('refinementRateMode' in calculator.config).toBe(false);
@@ -372,7 +372,7 @@ describe('dungeonCalculatorStore 配置模型（对齐口径）', () => {
 
       for (const [tier, expected] of [
         [0, 0],
-        [1, 0.33],
+        [1, 0.36],
         [2, 1],
       ]) {
         expect(calculator.setDifficultyTier(tier)).toBe(true);

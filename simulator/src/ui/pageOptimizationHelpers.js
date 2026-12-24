@@ -1,5 +1,6 @@
 import { EQUIPMENT_SLOT_KEYS, LEVEL_KEYS } from '../shared/playerConfig.js';
 import { normalizeCombatScrolls } from '../shared/combatScrolls.js';
+import { normalizeTalismans } from '../shared/talismans.js';
 
 function clonePlainValue(value, fallback) {
   if (!value || typeof value !== 'object') {
@@ -39,6 +40,7 @@ export function createCombatPreviewPlayerConfig(playerConfig = null) {
     selected: true,
     levels: Object.fromEntries(LEVEL_KEYS.map((key) => [key, Number(playerConfig?.levels?.[key] ?? 1)])),
     equipment,
+    talismans: normalizeTalismans(playerConfig?.talismans),
     food: Array.from({ length: 3 }, (_, index) => String(playerConfig?.food?.[index] || '')),
     drinks: Array.from({ length: 3 }, (_, index) => String(playerConfig?.drinks?.[index] || '')),
     abilities: Array.from({ length: 5 }, (_, index) => {

@@ -1398,7 +1398,7 @@ const itemTypeGroupDefinitions = [
   {
     key: 'accessories',
     label: () => t('common:enhancement.itemTypeGroupAccessories', 'Accessories'),
-    types: ['back', 'neck', 'earrings', 'ring', 'pouch', 'trinket'],
+    types: ['back', 'neck', 'earrings', 'ring', 'pouch', 'belt', 'trinket'],
   },
   {
     key: 'charms',

@@ -54,9 +54,10 @@ export const DUNGEON_KEY_SOURCES = Object.freeze(['market', 'craft']);
 export const DUNGEON_BUY_MODES = Object.freeze(['ask', 'bid']);
 export const DUNGEON_SELL_MODES = Object.freeze(['bid', 'ask']);
 
-// 精炼箱掉率固定口径 = 脚本共识逐档常量（T0 = 0 / T1 = 0.33 / T2 = 1.0，2026-10-11 用户裁决：
+// 精炼箱掉率固定口径 = 游戏内显示的逐档掉率 min(1, (1 + 0.2 × 档) × (-0.3 + 0.6 × 档))
+// （T0 = 0 / T1 = 0.36 / T2 = 1.0；2026-12-24 改版前每档倍率 0.1，T1 为 0.33。2026-10-11 用户裁决：
 // 不再提供口径切换 / 自定义覆盖控件，恒以对象型 override 线程化给引擎）。
-export const SCRIPT_REFINEMENT_RATE_BY_TIER = Object.freeze({ 0: 0, 1: 0.33, 2: 1.0 });
+export const SCRIPT_REFINEMENT_RATE_BY_TIER = Object.freeze({ 0: 0, 1: 0.36, 2: 1.0 });
 // 宝箱钥匙 2% 回收固定按「收入侧计入」（2026-10-15 用户裁决：不再提供配置控件，口径恒为 income；
 // 引擎仍支持 cost / income / off 三态，本产品固定 income）。
 

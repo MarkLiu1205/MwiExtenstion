@@ -22,7 +22,7 @@
 use crate::ability::{Ability, AbilityEffect};
 use crate::buff::{get_ability_buff_source_policy, BuffSourcePolicy};
 use crate::combat_utilities::{
-    calculate_tick_value, process_attack, process_heal_with_stats, process_revive_with_stats, process_spend_hp,
+    calculate_tick_value, process_attack, process_attack_on_target, process_heal_with_stats, process_revive_with_stats, process_spend_hp,
     AttackResult,
 };
 use crate::consumable::Consumable;
@@ -60,6 +60,13 @@ const FURY_EXPIRE_TIME: f64 = 15_000_000_000.0;
 const WEAKEN_EXPIRE_TIME: f64 = 15_000_000_000.0;
 const MAX_FURY_STACK: f64 = 5.0;
 const MAX_ENRAGE_STACK: f64 = 10.0;
+/// 固守：每次受击叠一层，最多 3 层，持续 5 秒。
+const FORTIFY_EXPIRE_TIME: f64 = 5_000_000_000.0;
+const MAX_FORTIFY_STACK: f64 = 3.0;
+/// 挑衅破防：攻击施法者的敌人失去护甲与抗性，持续 6 秒。
+const EXPOSED_EXPIRE_TIME: f64 = 6_000_000_000.0;
+/// 格挡成功时为生命百分比最低的队友恢复的生命。
+const PARRY_HEAL_HITPOINTS: f64 = 100.0;
 /// 迷宫槽位池的 tier 标签（键 `"<hrid>|lab"`）——迷宫怪恒 tier 0，
 /// 与普通区域的 `"<hrid>|0"` 键隔离，避免同 hrid 跨模式误复用。
 const POOL_LABYRINTH_TIER_LABEL: &str = "lab";
@@ -500,6 +507,9 @@ pub struct UnitSpec {
     pub two_hand_hrid: Option<String>,
     #[serde(default)]
     pub enrage_time: f64,
+    /// 官方怪物数据 `isBoss`（玩家恒 false）。
+    #[serde(default)]
+    pub is_boss: bool,
     #[serde(default)]
     pub experience: f64,
     /// JS 玩家 DTO 顶层 `debuffOnLevelGap`（怪物缺省 0）：影响经验收益与掉落
@@ -700,6 +710,7 @@ fn apply_unit_spec_with_plan(
     drop(_prof_spec_apply);
 
     unit.enrage_time = spec.enrage_time;
+    unit.is_boss = spec.is_boss;
     unit.experience = spec.experience;
     unit.debuff_on_level_gap = spec.debuff_on_level_gap;
     unit.two_hand_hrid = match plan {
@@ -3082,6 +3093,7 @@ impl CombatSimulator {
         if already_pending {
             return Ok(());
         }
+        self.arena.get_mut(source).charge_end_time = None;
 
         let is_player = self.arena.get(source).is_player;
         // 免克隆：原先每次排程都克隆 enemies/players 两个 Vec（再派生出 friendlies/enemiesArg
@@ -3105,7 +3117,7 @@ impl CombatSimulator {
             let prof_ability_should = crate::prof::start("attack.schedule.ability_should");
             // 免克隆：只取后续真正需要的字段（should / manaCost / castDuration），
             // 原实现会为每次「可施放」判定深拷贝一份 Ability。
-            let (should, mana_cost, cast_duration) = {
+            let (should, mana_cost, cast_duration, is_charged) = {
                 let unit = self.arena.get(source);
                 let Some(ability) = unit.abilities.get(slot).and_then(|slot_ability| slot_ability.as_ref()) else {
                     continue;
@@ -3118,7 +3130,7 @@ impl CombatSimulator {
                     if is_player { self.enemies.as_deref() } else { Some(self.players.as_slice()) },
                     self.simulation_time,
                 )?;
-                (should, ability.mana_cost, ability.cast_duration)
+                (should, ability.mana_cost, ability.cast_duration, ability.is_charged)
             };
             drop(prof_ability_should);
             if !should {
@@ -3136,6 +3148,9 @@ impl CombatSimulator {
                 let time = self.simulation_time + cast_duration;
                 let id = self.take_event_id();
                 self.queue.add_event(SimEvent::AbilityCastEnd { time, id, source, ability_slot: slot });
+                if is_charged {
+                    self.arena.get_mut(source).charge_end_time = Some(time);
+                }
                 used_ability = true;
             }
             drop(prof_ability_cast);
@@ -3252,12 +3267,14 @@ impl CombatSimulator {
             if let Some(parry) = parry_target {
                 target = current_source;
                 current_source = parry;
+                self.heal_lowest_hitpoints_ally_on_parry(parry);
             }
+            let is_last_enemy = parry_target.is_none() && index == alive_targets.len() - 1;
 
             let attack_result = {
                 let prof_attack = crate::prof::start("autoAttack.attack");
                 let (source_unit, target_unit) = self.arena.two_mut(current_source, target);
-                let result = process_attack(source_unit, target_unit, None, &mut self.rng);
+                let result = process_attack_on_target(source_unit, target_unit, None, is_last_enemy, &mut self.rng);
                 drop(prof_attack);
                 result
             };
@@ -3290,6 +3307,7 @@ impl CombatSimulator {
             if weaken_power > 0.0 {
                 self.apply_weaken(current_source, target, false)?;
             }
+            self.apply_on_attacked_effects(current_source, target)?;
 
             let source_hrid = self.unit_hrid(current_source);
             let target_hrid = self.unit_hrid(target);
@@ -3519,6 +3537,85 @@ impl CombatSimulator {
         };
         self.arena.get_mut(source).add_buff(&weaken_buff, time, None, None)?;
         self.queue.add_event(event);
+        Ok(())
+    }
+
+    /// 格挡成功：为格挡者阵营中生命百分比最低的存活单位恢复固定生命。
+    fn heal_lowest_hitpoints_ally_on_parry(&mut self, parry_unit: UnitId) {
+        let is_player = self.arena.get(parry_unit).is_player;
+        let Some(heal_target) = self.find_lowest_hitpoints_ally(is_player) else { return };
+        let amount_healed = self.arena.get_mut(heal_target).add_hitpoints(PARRY_HEAL_HITPOINTS);
+        if amount_healed > 0.0 {
+            let target_hrid = self.unit_hrid(heal_target);
+            self.tally.add_hitpoints_gained(target_hrid, intern_hrid("parry"), amount_healed);
+        }
+    }
+
+    /// 被攻击（无论是否命中）后的效果：防守方叠固守，攻击方承受挑衅破防。
+    fn apply_on_attacked_effects(&mut self, attacker: UnitId, defender: UnitId) -> Result<(), UnitError> {
+        if self.arena.get(defender).combat_details.combat_stats.fortify > 0.0 {
+            self.apply_fortify(defender)?;
+        }
+        let expose = self
+            .arena
+            .get(defender)
+            .combat_buffs
+            .get(&Hrid::BUFF_UNIQUE_PROVOKE_EXPOSE)
+            .map(|buff| (buff.ratio_boost, buff.ratio_boost_cap.unwrap_or(1.0)));
+        if let Some((ratio, cap)) = expose {
+            let overall_resistance = self.arena.get(defender).combat_details.overall_resistance();
+            let lost_ratio = (ratio * overall_resistance / 100.0).clamp(0.0, cap);
+            if lost_ratio > 0.0 {
+                self.add_resistance_ratio_buff(
+                    attacker,
+                    Hrid::BUFF_UNIQUE_EXPOSED,
+                    Hrid::BUFF_TYPE_EXPOSED,
+                    -lost_ratio,
+                    EXPOSED_EXPIRE_TIME,
+                )?;
+            }
+        }
+        Ok(())
+    }
+
+    fn apply_fortify(&mut self, unit: UnitId) -> Result<(), UnitError> {
+        let time = self.simulation_time;
+        let ratio = {
+            let unit = self.arena.get_mut(unit);
+            let active_stacks = if unit.fortify_expire_time > time { unit.fortify_stacks } else { 0.0 };
+            unit.fortify_stacks = js_math_min(active_stacks + 1.0, MAX_FORTIFY_STACK);
+            unit.fortify_expire_time = time + FORTIFY_EXPIRE_TIME;
+            unit.fortify_stacks * unit.combat_details.combat_stats.fortify
+        };
+        self.add_resistance_ratio_buff(
+            unit,
+            Hrid::BUFF_UNIQUE_FORTIFY,
+            Hrid::BUFF_TYPE_FORTIFY,
+            ratio,
+            FORTIFY_EXPIRE_TIME,
+        )
+    }
+
+    /// 注册一个同时作用于护甲与三系抗性的比例增益，并排入到期事件。
+    fn add_resistance_ratio_buff(
+        &mut self,
+        target: UnitId,
+        unique_hrid: Hrid,
+        type_hrid: Hrid,
+        ratio_boost: f64,
+        duration: f64,
+    ) -> Result<(), UnitError> {
+        let buff = RawBuffInput {
+            unique_hrid: Some(unique_hrid),
+            type_hrid: Some(type_hrid),
+            ratio_boost: Some(ratio_boost),
+            flat_boost: Some(0.0),
+            duration: Some(duration),
+            ..Default::default()
+        };
+        let time = self.simulation_time;
+        self.arena.get_mut(target).add_buff(&buff, time, None, None)?;
+        self.schedule_buff_expiration(target, unique_hrid, duration, Hrid::DEFAULT);
         Ok(())
     }
 
@@ -3837,16 +3934,18 @@ impl CombatSimulator {
         buff: &crate::buff::Buff,
         source_key: Hrid,
     ) -> Result<(), UnitError> {
+        self.schedule_buff_expiration(target, buff.unique_hrid, buff.duration.unwrap_or(f64::NAN), source_key);
+        Ok(())
+    }
+
+    fn schedule_buff_expiration(&mut self, target: UnitId, unique_hrid: Hrid, duration: f64, key: Hrid) {
         let _prof = crate::prof::start("buff.schedule_expiration");
-        let unique_hrid = buff.unique_hrid;
-        let key = source_key;
         self.queue.clear_matching(|event| {
             event.event_type() == Hrid::EVENT_CHECK_BUFF_EXPIRATION
                 && event.source() == Some(target as u64)
                 && event.buff_unique_hrid() == Some(unique_hrid)
                 && event.buff_source_key() == Some(key)
         });
-        let duration = buff.duration.unwrap_or(f64::NAN);
         let time = self.simulation_time + duration;
         let id = self.take_event_id();
         self.queue.add_event(SimEvent::CheckBuffExpiration {
@@ -3856,7 +3955,6 @@ impl CombatSimulator {
             buff_unique_hrid: Some(unique_hrid),
             buff_source_key: Some(key),
         });
-        Ok(())
     }
 
     // -----------------------------------------------------------------------
@@ -4172,6 +4270,7 @@ impl CombatSimulator {
                 duration: current_buff.duration,
                 multiplier_for_skill_hrid: Some(current_buff.multiplier_for_skill_hrid.clone()),
                 multiplier_per_skill_level: Some(current_buff.multiplier_per_skill_level),
+                ratio_boost_cap: None,
                 start_time: current_buff.start_time,
             };
             self.arena.get_mut(source).add_buff(&input, time, None, None)?;
@@ -4306,14 +4405,16 @@ impl CombatSimulator {
         let mut current_source = source;
         let prof_effects = crate::prof::start("try_use.effects");
         for todo_ability in std::iter::once(&ability).chain(blaze_ability.iter()).chain(bloom_ability.iter()) {
+            // 盾击的自增益按该技能本次造成的直接伤害计算。
+            let mut damage_dealt = 0.0;
             for effect in &todo_ability.ability_effects {
                 match effect.effect_type {
                     Hrid::EFFECT_BUFF => {
                         let _prof = crate::prof::start("ability.effect.buff");
-                        self.process_ability_buff_effect(current_source, todo_ability, effect, true)?;
+                        self.process_ability_buff_effect(current_source, todo_ability, effect, true, damage_dealt)?;
                     }
                     Hrid::EFFECT_DAMAGE => {
-                        self.process_ability_damage_effect(current_source, todo_ability, effect)?;
+                        damage_dealt += self.process_ability_damage_effect(current_source, todo_ability, effect)?;
                     }
                     Hrid::EFFECT_HEAL => {
                         let _prof = crate::prof::start("ability.effect.heal");
@@ -4341,6 +4442,9 @@ impl CombatSimulator {
                     }
                 }
             }
+        }
+        if current_source == source {
+            self.process_echo(source, &ability)?;
         }
         drop(prof_effects);
 
@@ -4400,6 +4504,7 @@ impl CombatSimulator {
         ability: &Ability,
         effect: &AbilityEffect,
         schedule_expiration_events: bool,
+        damage_dealt: f64,
     ) -> Result<(), UnitError> {
         if effect.target_type == Hrid::TARGET_ALL_ALLIES {
             // 免克隆：下标遍历替代 players/enemies 的 Vec 克隆（循环内只调
@@ -4447,9 +4552,42 @@ impl CombatSimulator {
         }
 
         for buff in &effect.buffs {
-            let source_key = self.add_ability_buff(source, buff, source, ability)?;
+            let mut current_buff = buff.clone();
+            if buff.is_per_damage_dealt {
+                if damage_dealt <= 0.0 {
+                    continue;
+                }
+                current_buff.flat_boost *= damage_dealt;
+            }
+            let source_key = self.add_ability_buff(source, &current_buff, source, ability)?;
             if schedule_expiration_events {
-                self.schedule_buff_expiration_event(source, buff, source_key)?;
+                self.schedule_buff_expiration_event(source, &current_buff, source_key)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// 回响：施法后有概率以一半强度重放该技能的伤害或治疗。
+    fn process_echo(&mut self, source: UnitId, ability: &Ability) -> Result<(), UnitError> {
+        let echo = self.arena.get(source).combat_details.combat_stats.echo;
+        let has_repeatable_effect = ability
+            .ability_effects
+            .iter()
+            .any(|effect| matches!(effect.effect_type, Hrid::EFFECT_DAMAGE | Hrid::EFFECT_HEAL));
+        if echo <= 0.0 || !has_repeatable_effect || self.rng.next_f64() >= echo {
+            return Ok(());
+        }
+        for effect in &ability.ability_effects {
+            // 前一段可能因反伤致死。
+            if self.arena.get(source).combat_details.current_hitpoints <= 0.0 {
+                return Ok(());
+            }
+            match effect.effect_type {
+                Hrid::EFFECT_DAMAGE => {
+                    self.process_ability_damage_effect(source, ability, &effect.to_echo())?;
+                }
+                Hrid::EFFECT_HEAL => self.process_ability_heal_effect(source, ability, &effect.to_echo())?,
+                _ => {}
             }
         }
         Ok(())
@@ -4501,6 +4639,7 @@ impl CombatSimulator {
             multiplier_for_skill_hrid: Some(buff.multiplier_for_skill_hrid),
             multiplier_per_skill_level: Some(buff.multiplier_per_skill_level),
             start_time: buff.start_time,
+            ratio_boost_cap: buff.ratio_boost_cap,
         };
         let time = self.simulation_time;
         let source_hrid_arg = if policy == BuffSourcePolicy::Strongest { Some(source_key) } else { None };
@@ -4510,13 +4649,13 @@ impl CombatSimulator {
         Ok(source_key)
     }
 
-    /// 等价 JS `processAbilityDamageEffect(source, ability, abilityEffect)`。
+    /// 等价 JS `processAbilityDamageEffect(source, ability, abilityEffect)`；返回造成的直接伤害合计。
     fn process_ability_damage_effect(
         &mut self,
         source: UnitId,
         ability: &Ability,
         effect: &AbilityEffect,
-    ) -> Result<(), UnitError> {
+    ) -> Result<f64, UnitError> {
         let _prof = crate::prof::start("ability.damage");
         let prof_setup = crate::prof::start("ability.damage.setup");
         let is_player = self.arena.get(source).is_player;
@@ -4533,7 +4672,7 @@ impl CombatSimulator {
                 if is_player {
                     let Some(enemies) = self.enemies.as_deref() else {
                         self.scratch.alive = alive_targets;
-                        return Ok(());
+                        return Ok(0.0);
                     };
                     alive_targets.extend(
                         enemies
@@ -4570,6 +4709,7 @@ impl CombatSimulator {
         }
 
         drop(prof_setup);
+        let mut damage_dealt = 0.0;
 
         for alive_index in 0..alive_targets.len() {
             let mut target = alive_targets[alive_index];
@@ -4584,6 +4724,7 @@ impl CombatSimulator {
                 let _prof = crate::prof::start("ability.damage.parry_body");
                 let temp_target = source;
                 let temp_source = parry;
+                self.heal_lowest_hitpoints_ally_on_parry(parry);
                 let attack_result = {
                     let (source_unit, target_unit) = self.arena.two_mut(temp_source, temp_target);
                     process_attack(source_unit, target_unit, None, &mut self.rng)
@@ -4687,6 +4828,7 @@ impl CombatSimulator {
                     process_attack(source_unit, target_unit, Some(effect), &mut self.rng)
                 };
 
+                damage_dealt += attack_result.damage_done;
                 let source_hrid = self.unit_hrid(source);
                 let target_hrid = self.unit_hrid(target);
                 drop(prof_attack);
@@ -4751,6 +4893,7 @@ impl CombatSimulator {
                         {
                             let unit = self.arena.get_mut(target);
                             unit.is_stunned = true;
+                            unit.charge_end_time = None;
                             unit.stun_expire_time = Some(expire_time);
                         }
                         self.queue.clear_matching(|event| {
@@ -4847,6 +4990,7 @@ impl CombatSimulator {
                 if weaken_power > 0.0 {
                     self.apply_weaken(source, target, true)?;
                 }
+                self.apply_on_attacked_effects(source, target)?;
 
                 let outcome = if attack_result.did_hit {
                     AttackOutcome::Damage(attack_result.damage_done)
@@ -4928,7 +5072,7 @@ impl CombatSimulator {
         self.scratch.alive = alive_targets;
         self.scratch.candidates = candidates;
 
-        Ok(())
+        Ok(damage_dealt)
     }
 
     /// 等价 JS `processAbilityHealEffect(source, ability, abilityEffect)`。
@@ -4969,26 +5113,7 @@ impl CombatSimulator {
         }
 
         if effect.target_type == Hrid::TARGET_LOWEST_HP_ALLY {
-            let mut heal_target: Option<UnitId> = None;
-            for index in 0..allies_len {
-                let Some(target) = ally_at(index) else { break };
-                if self.arena.get(target).combat_details.current_hitpoints <= 0.0 {
-                    continue;
-                }
-                let Some(current) = heal_target else {
-                    heal_target = Some(target);
-                    continue;
-                };
-                let target_details = &self.arena.get(target).combat_details;
-                let target_hp_percent = target_details.current_hitpoints / target_details.max_hitpoints;
-                let heal_details = &self.arena.get(current).combat_details;
-                let heal_target_hp_percent = heal_details.current_hitpoints / heal_details.max_hitpoints;
-                if target_hp_percent < heal_target_hp_percent {
-                    heal_target = Some(target);
-                }
-            }
-
-            if let Some(heal_target) = heal_target {
+            if let Some(heal_target) = self.find_lowest_hitpoints_ally(is_player) {
                 let (healing_amplify, magic_max_damage) = self.caster_heal_stats(source);
                 let amount_healed = process_heal_with_stats(
                     healing_amplify,
@@ -5016,6 +5141,23 @@ impl CombatSimulator {
         let source_hrid = self.unit_hrid(source);
         self.tally.add_hitpoints_gained(source_hrid, ability.hrid, amount_healed);
         Ok(())
+    }
+
+    /// 指定阵营中生命百分比最低的存活单位（并列取先出现者）。
+    fn find_lowest_hitpoints_ally(&self, is_player: bool) -> Option<UnitId> {
+        let allies = if is_player { self.players.as_slice() } else { self.enemies.as_deref().unwrap_or(&[]) };
+        let mut lowest: Option<(UnitId, f64)> = None;
+        for ally in allies.iter().copied() {
+            let details = &self.arena.get(ally).combat_details;
+            if details.current_hitpoints <= 0.0 {
+                continue;
+            }
+            let hitpoints_ratio = details.current_hitpoints / details.max_hitpoints;
+            if lowest.is_none_or(|(_, lowest_ratio)| hitpoints_ratio < lowest_ratio) {
+                lowest = Some((ally, hitpoints_ratio));
+            }
+        }
+        lowest.map(|(ally, _)| ally)
     }
 
     fn caster_heal_stats(&self, source: UnitId) -> (f64, f64) {
@@ -5118,6 +5260,9 @@ impl CombatSimulator {
 }
 
 #[cfg(test)]
+mod combat_rule_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::ability::Ability;
@@ -5148,6 +5293,7 @@ mod tests {
                 cooldown_duration: 0.0,
                 cast_duration: 0.0,
                 is_special_ability: false,
+                is_charged: false,
                 ability_effects: vec![],
                 triggers: vec![],
                 last_used: crate::ability::default_last_used(),
@@ -6005,6 +6151,8 @@ mod tests {
                 start_time: Some(simulator.simulation_time),
                 multiplier_for_skill_hrid: Hrid::EMPTY,
                 multiplier_per_skill_level: 0.0,
+                ratio_boost_cap: None,
+                is_per_damage_dealt: false,
             }, Hrid::DEFAULT)
             .expect("expiration scheduled");
         assert!(
@@ -6490,6 +6638,7 @@ mod tests {
             duration: Some(duration_ns),
             multiplier_for_skill_hrid: None,
             multiplier_per_skill_level: None,
+            ratio_boost_cap: None,
             start_time: None,
         }
     }

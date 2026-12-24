@@ -182,6 +182,7 @@ const EXACT_KEY_BUFF_CONDITIONS: &[&str] = &[
     "/combat_trigger_conditions/maim",
     "/combat_trigger_conditions/curse",
     "/combat_trigger_conditions/weaken",
+    "/combat_trigger_conditions/dragon_scale_coffee",
 ];
 
 /// 第二组条件（`startsWith` 前缀查询，取首个命中键）。
@@ -401,6 +402,10 @@ impl Trigger {
             Ok(TriggerValue::Boolean(source.is_blinded || source.blind_expire_time == Some(current_time)))
         } else if self.condition_hrid == Hrid::TRIGGER_COND_SILENCE_STATUS {
             Ok(TriggerValue::Boolean(source.is_silenced || source.silence_expire_time == Some(current_time)))
+        } else if self.condition_hrid == Hrid::TRIGGER_COND_BOSS_STATUS {
+            Ok(TriggerValue::Boolean(source.is_boss))
+        } else if self.condition_hrid == Hrid::TRIGGER_COND_CHARGING_STATUS {
+            Ok(TriggerValue::Boolean(source.charge_end_time.is_some_and(|end_time| end_time > current_time)))
         } else {
             Err(UnitError::error(format!("Unknown conditionHrid in trigger: {}", self.condition_hrid)))
         }
@@ -458,6 +463,8 @@ mod tests {
             start_time: Some(0.0),
             multiplier_for_skill_hrid: Hrid::EMPTY,
             multiplier_per_skill_level: 0.0,
+            ratio_boost_cap: None,
+            is_per_damage_dealt: false,
         }
     }
 
@@ -610,6 +617,32 @@ mod tests {
         );
         assert_eq!(stun.is_active(&arena, 0, None, &[0], None, 500.0), Ok(true));
         assert_eq!(stun.is_active(&arena, 0, None, &[0], None, 501.0), Ok(false));
+    }
+
+    #[test]
+    fn boss_and_charging_status_read_the_unit_state() {
+        let boss = CombatUnit { is_boss: true, charge_end_time: Some(500.0), ..Default::default() };
+        let arena = arena_with(vec![boss, CombatUnit::default()]);
+        let is_boss = trigger(
+            "/combat_trigger_dependencies/self",
+            "/combat_trigger_conditions/boss_status",
+            "/combat_trigger_comparators/is_active",
+            0.0,
+            true,
+        );
+        assert_eq!(is_boss.is_active(&arena, 0, None, &[0], None, 0.0), Ok(true));
+        assert_eq!(is_boss.is_active(&arena, 1, None, &[1], None, 0.0), Ok(false));
+
+        let is_charging = trigger(
+            "/combat_trigger_dependencies/self",
+            "/combat_trigger_conditions/charging_status",
+            "/combat_trigger_comparators/is_active",
+            0.0,
+            true,
+        );
+        assert_eq!(is_charging.is_active(&arena, 0, None, &[0], None, 499.0), Ok(true));
+        assert_eq!(is_charging.is_active(&arena, 0, None, &[0], None, 500.0), Ok(false));
+        assert_eq!(is_charging.is_active(&arena, 1, None, &[1], None, 0.0), Ok(false));
     }
 
     #[test]

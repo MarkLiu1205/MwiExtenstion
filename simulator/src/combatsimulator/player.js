@@ -6,6 +6,7 @@ import HouseRoom from './houseRoom';
 import Achievement from './achievement';
 import GuildBuff from './guildBuff';
 import { normalizeCombatScrolls } from '../shared/combatScrolls.js';
+import { normalizeTalismans, sumTalismanCombatStats } from '../shared/talismans.js';
 
 const EQUIPMENT_COMBAT_STATS = [
   'stabAccuracy',
@@ -78,6 +79,15 @@ const EQUIPMENT_COMBAT_STATS = [
   'rangedExperience',
   'magicExperience',
   'retaliation',
+  'finisher',
+  'smite',
+  'shatter',
+  'overkill',
+  'echo',
+  'fortify',
+  'consistency',
+  'dragonbreathResistance',
+  'damageTaken',
 ];
 
 const equipmentStatsCaches = new WeakMap();
@@ -132,7 +142,11 @@ class Player extends CombatUnit {
     '/equipment_types/off_hand': null,
     '/equipment_types/pouch': null,
     '/equipment_types/back': null,
+    '/equipment_types/belt': null,
   };
+
+  // 符石槽（最多 3 个）；实际启用几个由腰带的 talismanSlots 决定。
+  talismans = [];
 
   // 定时个人战斗增益的持久化配置。战斗引擎拥有
   // 运行时计时器；此映射刻意只是从玩家配置
@@ -167,6 +181,7 @@ class Player extends CombatUnit {
     player.drinks = dto.drinks.map((drink) => (drink ? Consumable.createFromDTO(drink) : null));
     player.abilities = dto.abilities.map((ability) => (ability ? Ability.createFromDTO(ability) : null));
     player.combatScrolls = normalizeCombatScrolls(dto.combatScrolls);
+    player.talismans = normalizeTalismans(dto.talismans);
 
     let houseRoomDtos = [];
     if (Array.isArray(dto.houseRooms)) {
@@ -199,6 +214,19 @@ class Player extends CombatUnit {
     if (cacheEquipmentStats) equipmentStatsCaches.set(player, { states: null, totals: null });
 
     return player;
+  }
+
+  // 符石加成在装备总量之后另外相加，不进入装备缓存（改符石不会改变装备引用）。
+  applyTalismanStats() {
+    const belt = this.equipment['/equipment_types/belt'];
+    if (!belt) return;
+    const talismanStats = sumTalismanCombatStats(this.talismans, {
+      slotCount: belt.getCombatStat('talismanSlots'),
+      power: belt.getCombatStat('talismanPower'),
+    });
+    for (const [stat, value] of Object.entries(talismanStats)) {
+      this.combatDetails.combatStats[stat] += value;
+    }
   }
 
   updateCombatDetails() {
@@ -247,6 +275,8 @@ class Player extends CombatUnit {
           EQUIPMENT_COMBAT_STATS.map((stat) => [stat, this.combatDetails.combatStats[stat]]),
         );
     }
+
+    this.applyTalismanStats();
 
     if (this.equipment['/equipment_types/pouch']) {
       this.combatDetails.combatStats.foodSlots =

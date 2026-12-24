@@ -1960,6 +1960,9 @@ function formatRestoreSourceLabel(source, resourceType) {
   if (source === 'ripple') {
     return getCombatStatName('ripple', 'Ripple');
   }
+  if (source === 'parry') {
+    return getCombatStatName('parry', 'Parry');
+  }
   if (itemDetailMap?.[source]?.name) {
     return getItemName(source, itemDetailMap[source].name);
   }

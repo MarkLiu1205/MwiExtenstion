@@ -703,10 +703,12 @@
       "item": "Item",
       "house_room": "House Room",
       "skill": "Skill",
-      "trigger": "Trigger"
+      "trigger": "Trigger",
+      "talisman": "Talisman"
     },
     "foodSlot": "Food Slot {{index}}",
     "drinkSlot": "Drink Slot {{index}}",
+    "talismanSlot": "Talisman Slot {{index}}",
     "abilitySlot": "Ability Slot {{index}}",
     "houseRoomLevelChange": "{{name}}: Level {{from}} -> {{to}}",
     "triggerLabel": "Trigger",
@@ -1261,6 +1263,12 @@
       "foodSlot": "Food {{index}}",
       "drinkSlot": "Drink {{index}}",
       "abilitySlot": "Ability {{index}}",
+      "talismans": {
+        "slot": "Talisman {{index}}",
+        "modifier": "Modifier {{index}}",
+        "grade": "Grade",
+        "locked": "The equipped belt does not unlock this slot"
+      },
       "abilityOrder": {
         "hint": "Use the arrow buttons to swap an ability with its neighbour. The special ability slot always stays first.",
         "moveUp": "Move up",

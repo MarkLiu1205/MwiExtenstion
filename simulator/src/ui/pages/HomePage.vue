@@ -66,6 +66,8 @@
           <HomeEquipmentPanel v-if="activeWorkspaceTab === 'base'" />
         </div>
 
+        <HomeTalismanPanel v-if="activeWorkspaceTab === 'base'" />
+
         <HomeLoadoutPanels v-if="activeWorkspaceTab === 'base'" :trigger-controller="triggerController" />
         <HomeCombatAttributesPanel v-if="activeWorkspaceTab === 'advanced'" :sections="combatStatSections" />
 
@@ -164,6 +166,7 @@ import HomeHouseRoomsModal from '../components/home/HomeHouseRoomsModal.vue';
 import HomeImportExportModal from '../components/home/HomeImportExportModal.vue';
 import HomeLevelsPanel from '../components/home/HomeLevelsPanel.vue';
 import HomeLoadoutPanels from '../components/home/HomeLoadoutPanels.vue';
+import HomeTalismanPanel from '../components/home/HomeTalismanPanel.vue';
 import HomePlayerSnapshotModal from '../components/home/HomePlayerSnapshotModal.vue';
 import HomeSimulationPanel from '../components/home/HomeSimulationPanel.vue';
 import HomeSummaryPanel from '../components/home/HomeSummaryPanel.vue';

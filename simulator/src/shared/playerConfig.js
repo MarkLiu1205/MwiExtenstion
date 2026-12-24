@@ -1,4 +1,5 @@
 import { EQUIPMENT_SLOT_KEYS, LEVEL_KEYS, houseRoomHrids, isKnownNonCombatDrink } from './gameDataIndex.js';
+import { createEmptyTalismans, normalizeTalismans } from './talismans.js';
 import { combatGuildBuffHrids, normalizeGuildBuffLevels } from './guildBuffs.js';
 
 export { EQUIPMENT_SLOT_KEYS, LEVEL_KEYS };
@@ -61,6 +62,7 @@ export function ensurePlayerAdvancedState(player) {
   }
   player.guildBuffs = normalizeGuildBuffLevels(player.guildBuffs);
   player.loadouts = normalizePlayerLoadouts(player.loadouts);
+  player.talismans = normalizeTalismans(player.talismans);
   return player;
 }
 
@@ -114,6 +116,7 @@ export function normalizePlayerLoadouts(rawLoadouts) {
       actionTypeHrid: String(rawEntry.actionTypeHrid || ''),
       isDefault: rawEntry.isDefault === true,
       equipment,
+      talismans: normalizeTalismans(rawEntry.talismans),
       food: Array.from({ length: LOADOUT_CONSUMABLE_SLOT_COUNT }, (unused, index) =>
         String(rawEntry.food?.[index] || ''),
       ),
@@ -158,6 +161,8 @@ export function createEmptyPlayerConfig(id) {
     levels,
     skillExperience,
     equipment,
+    // 战斗符石：3 个槽、每槽 4 条词条；能启用几个槽由腰带决定。
+    talismans: createEmptyTalismans(),
     food: ['', '', ''],
     drinks: ['', '', ''],
     // 非战斗行动类型（制作/生活技能）的茶槽，形如 { [actionTypeHrid]: [茶 hrid, ...] }。

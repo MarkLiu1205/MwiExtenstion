@@ -16,17 +16,14 @@ describe('baseCombatStats contract (direct combatStats writes must be folded)', 
       duration: 1_000e9,
     };
 
-    // 在 damage_taken（诅咒）增益生效期间反复重算，
-    // 会把推导出的 0.04 沉淀到 baseCombatStats —— 正是战斗中
-    // 清理控制效果（CC）时可能遇到的状态。
+    // 基准只含装备与符石的承伤；诅咒是增益，只出现在推导后的面板里。
     unit.addBuff(curse, 0, 'attacker');
     unit.updateCombatDetails();
     expect(unit.combatDetails.combatStats.damageTaken).toBeCloseTo(0.04);
-    expect(unit.baseCombatStats.damageTaken).toBeCloseTo(0.04);
+    expect(unit.baseCombatStats.damageTaken).toBe(0);
 
-    // clearCCs 将可见属性清零。其刷新必须把这个零值
-    // 带入基准：否则之后的重算会先通过
-    // resetCombatStatsToBase 复活被诅咒的值。
+    // clearCCs 把可见属性还原到基准，且不得把诅咒写进基准：
+    // 否则之后的重算会先通过 resetCombatStatsToBase 复活被诅咒的值。
     unit.clearCCs();
     expect(unit.combatDetails.combatStats.damageTaken).toBe(0);
     expect(unit.baseCombatStats.damageTaken).toBe(0);

@@ -355,7 +355,7 @@ export function buildTargetedScenarioA() {
   });
 
   return {
-    seed: 20240928,
+    seed: 20241224,
     simulationTimeLimit: 45_000_000_000,
     traceLimit: 400,
     players: [player(0), player(1)],

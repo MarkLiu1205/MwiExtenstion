@@ -3,7 +3,7 @@
 // @name:zh      MWI Combat Simulator 主站一键导入
 // @name:zh-CN   MWI Combat Simulator 主站一键导入
 // @namespace    https://azhu949.github.io/MWICombatSimulator
-// @version      0.1.51
+// @version      0.1.52
 // @license      ISC
 // @description  Import the current Milky Way Idle character or cached team into the combat simulator, enhancement simulator, or skilling planner.
 // @description:zh      将 Milky Way Idle 主站当前角色或缓存队伍导入战斗模拟器、强化模拟器或生活技能规划器。
@@ -220,6 +220,9 @@
     // extractShareableAbilityLevels 提取，并入 abilityLevels 权威表，解决「切到含
     // 未装备技能的配装时等级回落 1 级」）。字段不存在时不携带，零副作用。
     'characterAbilities',
+    // 符石（2026-12-24 改版）：官方 init_character_data 顶层的 characterTalismans 是全部符石
+    // 数组（slotIndex 1–3 = 已装备，0 = 背包），配装的 talismanIdMap 用 id 引用它们。
+    'characterTalismans',
   ];
   const REQUIRED_CURRENT_CHARACTER_SNAPSHOT_KEYS = ['character', 'characterSkills', 'characterItems', 'combatUnit'];
 
@@ -3425,7 +3428,32 @@
       if (message.characterLoadoutMap && typeof message.characterLoadoutMap === 'object') {
         updateCurrentCharacterSnapshot({ characterLoadoutMap: message.characterLoadoutMap });
       }
+      return;
     }
+
+    if (type === 'talismans_updated') {
+      mergeCurrentCharacterTalismans(message);
+    }
+  }
+
+  // 符石增删改的增量消息（载荷 { endCharacterTalismans, deletedTalismanIds }）：按 id 合并进快照。
+  function mergeCurrentCharacterTalismans(message) {
+    const talismanById = new Map();
+    for (const talisman of getSnapshotTalismans()) {
+      talismanById.set(talisman.id, talisman);
+    }
+    for (const talismanId of Array.isArray(message.deletedTalismanIds) ? message.deletedTalismanIds : []) {
+      talismanById.delete(talismanId);
+    }
+    for (const talisman of Array.isArray(message.endCharacterTalismans) ? message.endCharacterTalismans : []) {
+      talismanById.set(talisman.id, talisman);
+    }
+    updateCurrentCharacterSnapshot({ characterTalismans: Array.from(talismanById.values()) });
+  }
+
+  function getSnapshotTalismans() {
+    const talismans = mainSiteState.currentCharacterSnapshot?.characterTalismans;
+    return Array.isArray(talismans) ? talismans : [];
   }
 
   // —— 市场估值透传（F12 诊断已随第 20 轮拆除；捕获逻辑见 captureMarketItemValues）——

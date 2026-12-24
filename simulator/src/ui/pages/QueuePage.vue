@@ -236,6 +236,12 @@ import {
   itemDetailIndex as itemDetailMap,
 } from '../../shared/gameDataIndex.js';
 import { EQUIPMENT_SLOT_KEYS, LEVEL_KEYS } from '../../shared/playerConfig.js';
+import {
+  areTalismansEqual,
+  formatTalismanSummary,
+  normalizeTalismans,
+  TALISMAN_SLOT_COUNT,
+} from '../../shared/talismans.js';
 import { buildTriggerChangeDescriptor, getComparableTriggerTargetHrids } from '../../services/triggerMapper.js';
 import { useSimulatorStore } from '../../stores/simulatorStore.js';
 import { formatCompactAmountForLocale } from '../../services/amountFormatting.js';
@@ -259,11 +265,13 @@ const {
   getItemCategoryName,
   getItemName,
   getSkillName,
+  getTalismanModifierName,
 } = useGameDataText();
 const ONE_HOUR = 60 * 60 * 1e9;
 const ABILITY_BOOK_CATEGORY_HRID = '/item_categories/ability_book';
 const CHANGE_CATEGORY_PRIORITY = {
   item: 0,
+  talisman: 0,
   house_room: 1,
   food: 2,
   drink: 3,
@@ -660,6 +668,19 @@ function buildQueueChangesFromSnapshots(baselineSnapshot, targetSnapshot) {
     }
   }
 
+  const beforeTalismans = normalizeTalismans(baseline?.talismans);
+  const afterTalismans = normalizeTalismans(target?.talismans);
+  for (let i = 0; i < TALISMAN_SLOT_COUNT; i += 1) {
+    if (!areTalismansEqual(beforeTalismans[i], afterTalismans[i])) {
+      changes.push({
+        category: 'talisman',
+        label: `talisman${i + 1}`,
+        before: beforeTalismans[i],
+        after: afterTalismans[i],
+      });
+    }
+  }
+
   for (let i = 0; i < 3; i += 1) {
     const beforeFood = String(baseline?.food?.[i] || '');
     const afterFood = String(target?.food?.[i] || '');
@@ -899,6 +920,10 @@ function localizeQueueChangeLabel(change) {
   if (category === 'item') {
     return localizeEquipmentSlotLabel(label);
   }
+  if (category === 'talisman') {
+    const index = Number(label.replace(/\D/g, '')) || 1;
+    return t('common:queue.talismanSlot', 'Talisman Slot {{index}}', { index });
+  }
   if (category === 'food') {
     const index = Number(label.replace(/\D/g, '')) || 1;
     return t('common:queue.foodSlot', 'Food Slot {{index}}', { index });
@@ -967,6 +992,10 @@ function formatQueueChangeValue(change, side = 'after') {
     }
     const enhancementLevel = Math.max(0, Math.floor(Number(payload?.enhancementLevel || 0)));
     return `${localizeHridDisplayName(itemHrid)}(+${enhancementLevel})`;
+  }
+
+  if (category === 'talisman') {
+    return formatTalismanSummary(payload, getTalismanModifierName);
   }
 
   if (category === 'food' || category === 'drink') {

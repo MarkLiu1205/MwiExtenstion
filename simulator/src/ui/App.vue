@@ -890,8 +890,15 @@ const topQueueActionStatus = ref({
   text: '',
 });
 const { language, setLanguage, t } = useI18nText();
-const { getAbilityName, getActionName, getEquipmentSlotName, getHouseRoomName, getItemName, getSkillName } =
-  useGameDataText();
+const {
+  getAbilityName,
+  getActionName,
+  getEquipmentSlotName,
+  getHouseRoomName,
+  getItemName,
+  getSkillName,
+  getTalismanModifierName,
+} = useGameDataText();
 // 全局游戏模式（标准 / 铁牛）：铁牛模式下模拟器功能尚未开发——主内容区替换为
 // 空态占位、战斗工具栏与市场价指示器隐藏、侧边栏只留底部通用入口；状态与
 // 持久化由 store 承载（simulator.gameMode / setGameMode）。
@@ -1253,6 +1260,7 @@ function formatTopQueueVariantName(item, fallbackIndex = 1) {
     resolveTriggerTargetName: localizeHridDisplayName,
     resolveHouseRoomName: localizeHouseRoomName,
     resolveSkillName: localizeQueueSkillName,
+    resolveTalismanModifierName: getTalismanModifierName,
   });
 }
 

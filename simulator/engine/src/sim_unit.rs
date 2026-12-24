@@ -155,8 +155,10 @@ impl CombatUnit {
                 if haste.is_some_and(|value| value > 0.0) {
                     cooldown_duration = (cooldown_duration * 100.0) / (100.0 + haste.unwrap_or(0.0));
                 }
-                ability.last_used = current_time - (cooldown_duration * 0.5).floor()
-                    + (rng.next_f64() * cooldown_duration * 0.5).floor();
+                // 首次施放前的剩余冷却：一般技能 30%–70%，光环等特殊技能 10%–40%。
+                let (minimum_ratio, maximum_ratio) = if ability.is_special_ability { (0.1, 0.4) } else { (0.3, 0.7) };
+                let remaining_ratio = minimum_ratio + rng.next_f64() * (maximum_ratio - minimum_ratio);
+                ability.last_used = current_time - cooldown_duration + (cooldown_duration * remaining_ratio).floor();
             }
         }
     }

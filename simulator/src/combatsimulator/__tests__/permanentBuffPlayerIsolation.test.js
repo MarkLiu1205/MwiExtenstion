@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 
 import Labyrinth from '../labyrinth.js';
 import labyrinthCrateDetailMap from '../data/labyrinthCrateDetailMap.json';
-import actionDetailMap from '../data/actionDetailMap.json';
 import { buildLabyrinthShopUpgradeBuffs } from '../../shared/labyrinthShopUpgrades.js';
 import { buildSimulationExtraBuffs } from '../../shared/simulationExtraBuffs.js';
 import { buildPlayersForSimulation, createEmptyPlayerConfig } from '../../services/playerMapper.js';
@@ -15,13 +14,24 @@ const COFFEE_CRATE = '/items/basic_coffee_crate';
 // 无关（若修复被回退，先行测试造成的 JSON 污染不会让后续断言自洽通过）。
 const pristineCrateEntry = structuredClone(labyrinthCrateDetailMap[COFFEE_CRATE]);
 
-// 普通区域路径：部分战斗区域自带永久 zone buff（当前为经验区域的 wisdom 0.2），
-// worker.js / foodOptimizerSimulation.js 把 zone.buffs（模块级 actionDetailMap JSON，
-// Zone 构造不拷贝）按引用赋给玩家。同样在模块加载期取未污染快照。
-const zoneActionWithBuffs = Object.values(actionDetailMap).find(
-  (action) => action && typeof action === 'object' && Array.isArray(action.buffs) && action.buffs.length > 0,
-);
-const pristineZoneBuffs = zoneActionWithBuffs ? structuredClone(zoneActionWithBuffs.buffs) : null;
+// 普通区域路径：worker.js / foodOptimizerSimulation.js 把 zone.buffs（模块级 JSON，
+// Zone 构造不拷贝）按引用赋给玩家。2026-12-24 起官方数据里已没有自带增益的区域，
+// 因此用改版前的经验区域增益做样本。
+const zoneActionWithBuffs = {
+  buffs: [
+    {
+      uniqueHrid: '/buff_uniques/experience_action_buff',
+      typeHrid: WISDOM,
+      ratioBoost: 0,
+      ratioBoostLevelBonus: 0,
+      flatBoost: 0.2,
+      flatBoostLevelBonus: 0,
+      startTime: '0001-01-01T00:00:00Z',
+      duration: 0,
+    },
+  ],
+};
+const pristineZoneBuffs = structuredClone(zoneActionWithBuffs.buffs);
 
 function buildPlayer(id) {
   const config = { ...createEmptyPlayerConfig(id), selected: true };
@@ -93,7 +103,7 @@ describe('多玩家共享迷宫 buff 时的永久加成隔离（商店升级 + �
     expect(players[0].combatBuffs[WISDOM].flatBoost).toBeCloseTo(wisdomFlatBoost, 8);
   });
 
-  it('普通区域共享 zone.buffs（actionDetailMap JSON）时同样不得被改写', () => {
+  it('普通区域共享 zone.buffs时同样不得被改写', () => {
     // 生产路径守卫：worker.js 与 foodOptimizerSimulation.js 都把 zone.buffs
     // 按引用赋给玩家（Zone 构造不拷贝）。若该路径回归（经验区域 wisdom +
     // mooPass 同 typeHrid），共享 JSON 会在可复用的 realm 内随每次生成递增膨胀。

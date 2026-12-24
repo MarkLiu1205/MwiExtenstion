@@ -41,6 +41,9 @@ const DEFAULT_TRACKED_GAME_DATA_FILES = Object.freeze([
   'openableLootDropMap.json',
   'personalBuffTypeDetailMap.json',
   'skillDetailMap.json',
+  'talismanInfo.json',
+  'talismanModifierDetailMap.json',
+  'talismanTypeDetailMap.json',
 ]);
 
 const OPTIONAL_TRACKED_GAME_DATA_FALLBACKS = Object.freeze({
@@ -51,6 +54,10 @@ const OPTIONAL_TRACKED_GAME_DATA_FALLBACKS = Object.freeze({
   // 保持提取的向后兼容性，同时跟踪官方数据映射（若存在）。
   personalBuffTypeDetailMap: Object.freeze({}),
   skillDetailMap: Object.freeze({}),
+  // 2026-12-24 符石版本才加入；较旧的数据载荷没有这些映射。
+  talismanInfo: Object.freeze({}),
+  talismanModifierDetailMap: Object.freeze({}),
+  talismanTypeDetailMap: Object.freeze({}),
 });
 
 const TRACKED_GAME_DATA_DIR = path.resolve(__dirname, '..', 'src', 'combatsimulator', 'data');

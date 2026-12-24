@@ -225,6 +225,21 @@ const BASE_CLIENT_DATA = {
       name: 'Test Skill',
     },
   },
+  talismanInfo: {
+    slotCount: 3,
+  },
+  talismanModifierDetailMap: {
+    '/talisman_modifiers/test': {
+      hrid: '/talisman_modifiers/test',
+      name: 'Test Talisman Modifier',
+    },
+  },
+  talismanTypeDetailMap: {
+    '/talisman_types/test': {
+      hrid: '/talisman_types/test',
+      name: 'Test Talisman Type',
+    },
+  },
   versionTimestamp: 1234567890,
   extraDetailMap: {
     '/extra/test': {
@@ -263,6 +278,9 @@ const EXPECTED_OUTPUT_FILES = [
   'personalBuffTypeDetailMap.json',
   'shopItemDetailMap.json',
   'skillDetailMap.json',
+  'talismanInfo.json',
+  'talismanModifierDetailMap.json',
+  'talismanTypeDetailMap.json',
   'taskShopItemDetailMap.json',
 ].sort();
 

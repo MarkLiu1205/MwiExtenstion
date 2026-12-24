@@ -12,6 +12,9 @@ import {
 // consumablesUsed 键匹配归因）共用的单一事实源；引擎键口径若变更，只需修订此处。
 export const PLAYER_IDS = new Set(['player1', 'player2', 'player3', 'player4', 'player5']);
 
+// 每级难度让一般掉落率提高 20%（2026-12-24 改版前为 10%）。
+const DROP_RATE_BONUS_PER_TIER = 0.2;
+
 function toFiniteNumber(value, fallback = 0) {
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : fallback;
@@ -112,7 +115,7 @@ function appendExpectedDropsFromTable(dropTable = [], isRare, context, dropCount
     } else {
       const baseDropRate =
         toFiniteNumber(drop.dropRate, 0) + toFiniteNumber(drop.dropRatePerDifficultyTier, 0) * context.difficultyTier;
-      const tierMultiplier = 1 + 0.1 * context.difficultyTier;
+      const tierMultiplier = 1 + DROP_RATE_BONUS_PER_TIER * context.difficultyTier;
       const scaledDropRate = Math.min(1, baseDropRate * tierMultiplier);
       effectiveRate = Math.min(1, scaledDropRate * context.dropRateMultiplier);
     }
@@ -332,7 +335,7 @@ function appendRandomDropsForContext(monster, context, randomSource, totalDropMa
 
     const baseDropRate =
       toFiniteNumber(drop.dropRate, 0) + toFiniteNumber(drop.dropRatePerDifficultyTier, 0) * difficultyTier;
-    const tierMultiplier = 1 + 0.1 * difficultyTier;
+    const tierMultiplier = 1 + DROP_RATE_BONUS_PER_TIER * difficultyTier;
     const scaledDropRate = Math.min(1, tierMultiplier * baseDropRate);
     if (scaledDropRate <= 0) {
       continue;

@@ -15,6 +15,7 @@ import {
   zoneOptions,
 } from '../shared/gameDataIndex.js';
 import { createEmptyPlayerConfig, ensurePlayerAdvancedState, MAX_ABILITY_LEVEL } from '../shared/playerConfig.js';
+import { normalizeTalismans } from '../shared/talismans.js';
 import workerClient from '../services/workerClient.js';
 import {
   applyPersistedAchievementsToPlayers,
@@ -560,8 +561,8 @@ export const useSimulatorStore = defineStore('simulator', {
 
       return true;
     },
-    // 套用配装：配装是「装备+食物+饮品+技能+触发器」五件套快照，整体覆盖玩家当前
-    // 配置的对应五项；等级/房屋/公会增益/卷轴/制作茶槽不属于配装，保持不变。
+    // 套用配装：配装是「装备+符石+食物+饮品+技能+触发器」快照，整体覆盖玩家当前
+    // 配置的对应项目；等级/房屋/公会增益/卷轴/制作茶槽不属于配装，保持不变。
     // 技能等级按 hrid 从玩家当前技能配置取（配装快照不含等级），缺失时回落 1 级。
     applyActivePlayerLoadout(loadoutId) {
       const player = this.activePlayer;
@@ -580,6 +581,7 @@ export const useSimulatorStore = defineStore('simulator', {
         };
       }
 
+      player.talismans = normalizeTalismans(loadout.talismans);
       player.food = (loadout.food || []).map((itemHrid) => String(itemHrid || ''));
       player.drinks = (loadout.drinks || []).map((itemHrid) => String(itemHrid || ''));
 

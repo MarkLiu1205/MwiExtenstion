@@ -1,6 +1,6 @@
 // 地下城计算器「模拟每轮时长」链路测试：注入 playerMapper 桩与 WorkerClient 桩，
 // 走真实批量入口（simulatorWorkerRuns）与真实聚合/写回逻辑，不触 worker / wasm。
-// 覆盖面：全部 4 地牢 × T0/T1/T2（12 组合）的 payload 契约、跨组合种子唯一、按组合聚合写回、
+// 覆盖面：全部 5 地牢 × T0/T1/T2（15 组合）的 payload 契约、跨组合种子唯一、按组合聚合写回、
 // 零通关组合保留、失败轮剔除、空队伍 / 忙碌 / 重入 / 取消，以及每轮分钟映射的持久化与迁移。
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
@@ -13,8 +13,8 @@ import { dungeonCalculatorRunInFlight } from '../../services/simulatorRunConflic
 const NANOSECONDS_PER_MINUTE = 60 * 1_000_000_000;
 const NANOSECONDS_PER_HOUR = 3_600 * 1_000_000_000;
 
-// 模拟目标数 = 4 地牢 × 3 档位；每目标轮数 = config.simulationRounds 默认 3。
-const EXPECTED_TARGETS = 12;
+// 模拟目标数 = 5 地牢 × 3 档位；每目标轮数 = config.simulationRounds 默认 3。
+const EXPECTED_TARGETS = 15;
 const ROUNDS = 3;
 
 // 批入口桩：保存 payload 与 handlers，由用例手动驱动逐轮结算
@@ -144,7 +144,7 @@ describe('dungeonCalculatorStore party simulation (minutes per run, all dungeons
     vi.restoreAllMocks();
   });
 
-  it('builds one seeded 24h batch for all 12 dungeon x tier targets', async () => {
+  it('builds one seeded 24h batch for all 15 dungeon x tier targets', async () => {
     const { calculator } = createStores();
 
     const pending = startSimulation(calculator);
@@ -156,11 +156,11 @@ describe('dungeonCalculatorStore party simulation (minutes per run, all dungeons
     await nextTick();
     expect(dungeonCalculatorRunInFlight.value).toBe(true);
 
-    // 批规模：12 组合 × 3 轮；总进度同步登记。
+    // 批规模：15 组合 × 3 轮；总进度同步登记。
     expect(calculator.simulation.totalRounds).toBe(EXPECTED_TARGETS * ROUNDS);
     expect(client.payloads).toHaveLength(EXPECTED_TARGETS * ROUNDS);
 
-    // 每个组合 3 轮、24h 窗口、副本模式、关日志；12 个组合键互不重复。
+    // 每个组合 3 轮、24h 窗口、副本模式、关日志；15 个组合键互不重复。
     const targetKeys = new Set();
     for (let targetIndex = 0; targetIndex < EXPECTED_TARGETS; targetIndex += 1) {
       const targetPayloads = targetPayloadsFor(client, targetIndex);
@@ -178,7 +178,7 @@ describe('dungeonCalculatorStore party simulation (minutes per run, all dungeons
     }
     expect(targetKeys.size).toBe(EXPECTED_TARGETS);
 
-    // 跨组合种子全局唯一（12 × 3 = 36 个互不相同）。
+    // 跨组合种子全局唯一（15 × 3 = 45 个互不相同）。
     const seeds = client.payloads.map((payload) => payload.seed);
     expect(new Set(seeds).size).toBe(seeds.length);
 
@@ -327,7 +327,7 @@ describe('dungeonCalculatorStore party simulation (minutes per run, all dungeons
     const pending = startSimulation(calculator);
     const client = await waitForBatchClient();
 
-    // 全部 36 条 payload 的队伍都只含已导入的玩家 1；未导入空槽位不编入。
+    // 全部 45 条 payload 的队伍都只含已导入的玩家 1；未导入空槽位不编入。
     for (const payload of client.payloads) {
       expect(payload.players.map((player) => player.id)).toEqual(['1']);
     }
@@ -499,7 +499,7 @@ describe('dungeonCalculatorStore party simulation (minutes per run, all dungeons
     expect(calculator.simulation.error).toBe('');
     expect(calculator.simulation.lastResult).toBeNull();
 
-    // 回归锚点：取消意图不残留——下一次运行照常提交 12 组合 × 3 轮，并可被正常取消。
+    // 回归锚点：取消意图不残留——下一次运行照常提交 15 组合 × 3 轮，并可被正常取消。
     const next = startSimulation(calculator);
     const client = await waitForBatchClient();
     expect(client.payloads).toHaveLength(EXPECTED_TARGETS * ROUNDS);
@@ -830,7 +830,7 @@ describe('dungeonCalculatorStore party simulation (minutes per run, all dungeons
     expect(row.simConsumablesCostPerRunByPlayer).toEqual({});
     expect(row.simConsumablesCostPerRun).toBeNull();
     expect(calculator.getConsumablesCostPerRunOverride(row.dungeonHrid, row.difficultyTier)).toBeNull();
-    // 12 个组合全部被旁路，无一行进入实测写回。
+    // 15 个组合全部被旁路，无一行进入实测写回。
     expect(result.appliedConsumablesTargets).toBe(0);
     // 每日手填值仍在：实测旁路的组合由读侧回落该兜底口径。
     expect(calculator.result.dailyConsumablesCost).toBe(11_520_000);

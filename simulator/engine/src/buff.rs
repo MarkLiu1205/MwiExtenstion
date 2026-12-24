@@ -26,6 +26,12 @@ pub struct Buff {
     pub multiplier_for_skill_hrid: Hrid,
     #[serde(default)]
     pub multiplier_per_skill_level: f64,
+    /// 挑衅破防的比例上限（`ratioBoostCap`）；其余增益缺失。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ratio_boost_cap: Option<f64>,
+    /// 盾击自增益：`flatBoost` 是「每点已造成伤害」的系数，注册前需乘上本次伤害。
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_per_damage_dealt: bool,
 }
 
 fn nan_default() -> f64 {
@@ -71,6 +77,8 @@ pub fn buff_from_input(input: &BuffInput) -> Buff {
         start_time: input.start_time,
         multiplier_for_skill_hrid: input.multiplier_for_skill_hrid.unwrap_or(Hrid::EMPTY),
         multiplier_per_skill_level: input.multiplier_per_skill_level.unwrap_or(0.0),
+        ratio_boost_cap: None,
+        is_per_damage_dealt: false,
     }
 }
 

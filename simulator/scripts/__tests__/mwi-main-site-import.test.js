@@ -840,6 +840,26 @@ describe('当前角色 characterInfo 快照合并（【一般-2】前向兼容�
     expect(Object.getPrototypeOf(Object.getPrototypeOf(snapshotInfo))).toBeNull();
   });
 
+  it('符石：开场资料带入，增量消息按 id 新增、更换与删除', () => {
+    const { api } = loadScriptTestApi();
+    const harness = createSocketHarness(api);
+    const echo = { id: 7, slotIndex: 1, modifiers: [{ hrid: '/talisman_modifiers/echo', grade: 2 }] };
+    const threat = { id: 8, slotIndex: 0, modifiers: [{ hrid: '/talisman_modifiers/threat', grade: 4 }] };
+    harness.dispatch({ ...createInitMessage(createLabyrinthCharacterInfo()), characterTalismans: [echo, threat] });
+    expect(api.buildCurrentCharacterPayload().characterTalismans).toHaveLength(2);
+
+    harness.dispatch({
+      type: 'talismans_updated',
+      endCharacterTalismans: [{ ...threat, slotIndex: 1 }],
+      deletedTalismanIds: [7],
+    });
+
+    const payload = api.buildCurrentCharacterPayload();
+    expect(payload.characterTalismans).toHaveLength(1);
+    const { player } = importSoloConfig(JSON.stringify(payload), createEmptyPlayerConfig(1), {});
+    expect(player.talismans[0].modifiers[0]).toEqual({ modifierHrid: '/talisman_modifiers/threat', grade: 4 });
+  });
+
   it('端到端：部分字段下发后，载荷经真实导入器仍得到完整 5 项等级（不再清零）', () => {
     const { api } = loadScriptTestApi();
     const harness = createSocketHarness(api);

@@ -840,6 +840,7 @@ function sanitizeConfigForSignature(config) {
     id: String(source.id || ''),
     levels: deepClone(source.levels || {}),
     equipment: deepClone(source.equipment || {}),
+    talismans: deepClone(source.talismans || []),
     abilities: deepClone(source.abilities || []),
     houseRooms: deepClone(source.houseRooms || {}),
     food: deepClone(source.food || []),

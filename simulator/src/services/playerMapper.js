@@ -27,6 +27,7 @@ import {
   normalizeHouseRoomLevels,
 } from '../shared/playerConfig.js';
 import { normalizeCombatScrolls } from '../shared/combatScrolls.js';
+import { normalizeTalismans } from '../shared/talismans.js';
 import { combatGuildBuffDetails, guildShrineDetailIndex, normalizeGuildBuffLevels } from '../shared/guildBuffs.js';
 import { LABYRINTH_ROOM_LEVEL_DEFAULT, LABYRINTH_ROOM_LEVEL_MIN } from '../shared/labyrinthConfig.js';
 import { normalizeLabyrinthShopUpgrades } from '../shared/labyrinthShopUpgrades.js';
@@ -635,6 +636,7 @@ function buildSimulationPlayerFromConfig(playerConfig) {
     drinks: [null, null, null],
     abilities: [null, null, null, null, null],
     combatScrolls: normalizeCombatScrolls(playerConfig.combatScrolls),
+    talismans: playerConfig.talismans,
     houseRooms: playerConfig.houseRooms ?? {},
     guildBuffs: playerConfig.guildBuffs ?? {},
     achievements: playerConfig.achievements ?? {},
@@ -1098,6 +1100,11 @@ function getCombatPreviewDeterministicRatio(...parts) {
   return (hash >>> 0) / 4294967296;
 }
 
+// 综合抗性 =（护甲 + 三系抗性平均）/ 2。
+function calculateOverallResistance({ totalArmor, totalWaterResistance, totalNatureResistance, totalFireResistance }) {
+  return (totalArmor + (totalWaterResistance + totalNatureResistance + totalFireResistance) / 3) / 2;
+}
+
 function processAttackForCombatPreview(source, target, abilityEffect = null) {
   let combatStyle = abilityEffect ? abilityEffect.combatStyleHrid : source.combatDetails.combatStats.combatStyleHrid;
   let damageType = abilityEffect ? abilityEffect.damageType : source.combatDetails.combatStats.damageType;
@@ -1198,7 +1205,10 @@ function processAttackForCombatPreview(source, target, abilityEffect = null) {
 
   let baseDamageFlat = abilityEffect ? abilityEffect.damageFlat : 0;
   let baseDamageRatio = abilityEffect ? abilityEffect.damageRatio : 1;
-  let armorDamageRatioFlat = abilityEffect ? abilityEffect.armorDamageRatio * source.combatDetails.totalArmor : 0;
+  let armorDamageRatioFlat = abilityEffect
+    ? abilityEffect.armorDamageRatio * source.combatDetails.totalArmor +
+      (abilityEffect.overallResistanceDamageRatio ?? 0) * calculateOverallResistance(source.combatDetails)
+    : 0;
 
   let sourceMinDamage = sourceDamageMultiplier * (1 + baseDamageFlat + armorDamageRatioFlat);
   let sourceMaxDamage =
@@ -2139,6 +2149,7 @@ function buildPartyAuraPreviewConfigSignature(config) {
       String(safeConfig.equipment?.[slot]?.itemHrid || ''),
       normalizeEnhancementLevel(safeConfig.equipment?.[slot]?.enhancementLevel ?? 0),
     ]),
+    talismans: normalizeTalismans(safeConfig.talismans),
     food: Array.from({ length: 3 }, (_, index) => String(safeConfig.food?.[index] || '')),
     drinks: Array.from({ length: 3 }, (_, index) => String(safeConfig.drinks?.[index] || '')),
     abilities: Array.from({ length: 5 }, (_, index) => {

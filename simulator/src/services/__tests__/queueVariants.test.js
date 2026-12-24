@@ -3,8 +3,10 @@ import { abilityDetailIndex, houseRoomDetailIndex, itemDetailIndex } from '../..
 import { combatGuildBuffDetails } from '../../shared/guildBuffs.js';
 import { createEmptyPlayerConfig } from '../../shared/playerConfig.js';
 import { combatScrollOptions } from '../../shared/combatScrolls.js';
+import { createEmptyTalisman, createEmptyTalismans } from '../../shared/talismans.js';
 import {
   EQUIPMENT_SET_QUEUE_CHANGES_VERSION,
+  applySingleQueueChange,
   buildEquipmentSetQueueChangesFromQueueState,
   buildQueueItemsFromQueueChangeTemplates,
   buildQueueVariantSnapshotsFromChanges,
@@ -12,10 +14,17 @@ import {
   createEquipmentSetSnapshotFromPlayer,
   normalizeEquipmentSetQueueChanges,
   queueStateHasUnsupportedEquipmentSetQueueChanges,
+  serializeQueueChangeToTarget,
 } from '../queueVariants.js';
 
 function deepClone(value) {
   return JSON.parse(JSON.stringify(value));
+}
+
+function getVariantChangeKeys(baseline, target) {
+  return buildQueueVariantSnapshotsFromChanges(baseline, target, computeQueueChangeSummary(baseline, target)).map(
+    ({ changeDetails }) => changeDetails.map((change) => `${change.kind}:${change.index ?? change.slot}`),
+  );
 }
 
 function findEquipmentForSlot(slotKey = 'head') {
@@ -594,5 +603,47 @@ describe('queueVariants', () => {
     expect(baseline.levels.attack).toBe(1);
     expect(baseline.equipment.head.itemHrid).toBe('');
     expect(baseline.houseRooms[room.hrid]).toBe(0);
+  });
+
+  it('符石变化能进入摘要、拆成单项变体并由模板还原', () => {
+    const baseline = createBaseSnapshot();
+    const target = structuredClone(baseline);
+    const talisman = createEmptyTalisman();
+    talisman.modifiers[0] = { modifierHrid: '/talisman_modifiers/echo', grade: 2 };
+    target.talismans = createEmptyTalismans();
+    target.talismans[1] = talisman;
+
+    const summary = computeQueueChangeSummary(baseline, target);
+    expect(summary.changes).toEqual([
+      { kind: 'talisman', index: 1, beforeTalisman: createEmptyTalisman(), afterTalisman: talisman },
+    ]);
+    expect(summary.labels[0]).toContain('Echo G2');
+
+    const variant = structuredClone(baseline);
+    expect(applySingleQueueChange(variant, target, summary.changes[0])).toBe(true);
+    expect(variant.talismans[1]).toEqual(talisman);
+
+    const [item] = buildQueueItemsFromQueueChangeTemplates(
+      baseline,
+      [{ name: '', targets: [serializeQueueChangeToTarget(summary.changes[0])] }],
+      { createId: () => 'queue-item-talisman', getNow: () => 1 },
+    );
+    expect(item.snapshot.talismans[1]).toEqual(talisman);
+    expect(baseline.talismans?.[1] ?? createEmptyTalisman()).toEqual(createEmptyTalisman());
+  });
+
+  it('基准腰带尚未开启的符石槽与腰带合成一个变体，已开启的槽位仍各自比较', () => {
+    const baseline = createBaseSnapshot();
+    baseline.talismans = createEmptyTalismans();
+    const target = structuredClone(baseline);
+    target.equipment.belt = { itemHrid: '/items/orions_belt_refined', enhancementLevel: 0 };
+    for (const talisman of [target.talismans[0], target.talismans[2]]) {
+      talisman.modifiers[0] = { modifierHrid: '/talisman_modifiers/echo', grade: 2 };
+    }
+
+    expect(getVariantChangeKeys(baseline, target)).toEqual([['equipment:belt', 'talisman:0', 'talisman:2']]);
+
+    baseline.equipment.belt = { itemHrid: '/items/talisman_belt', enhancementLevel: 0 };
+    expect(getVariantChangeKeys(baseline, target)).toEqual([['equipment:belt', 'talisman:2'], ['talisman:0']]);
   });
 });

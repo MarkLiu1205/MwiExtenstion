@@ -94,6 +94,7 @@ export function createMainSiteCurrentCharacterFixture(options = {}) {
     guildBuildingLevelMap = {},
     guildBuffLevelMap = null,
     characterLoadoutMap = null,
+    characterTalismans = null,
   } = options;
 
   const normalizedSkills = {
@@ -155,5 +156,6 @@ export function createMainSiteCurrentCharacterFixture(options = {}) {
     guildBuildingLevelMap: { ...guildBuildingLevelMap },
     ...(guildBuffLevelMap ? { guildBuffLevelMap: { ...guildBuffLevelMap } } : {}),
     ...(characterLoadoutMap ? { characterLoadoutMap: { ...characterLoadoutMap } } : {}),
+    ...(characterTalismans ? { characterTalismans: [...characterTalismans] } : {}),
   };
 }

@@ -166,6 +166,17 @@ const WELL_KNOWN: &[&str] = &[
     "/buff_uniques/mystic_aura_water_amplify",      // 122
     "/buff_uniques/mystic_aura_nature_amplify",     // 123
     "/buff_uniques/mystic_aura_fire_amplify",       // 124
+    // 125-134：2026-12-24 改版（龙息 / 固守 / 挑衅破防 / 新触发条件；fortify、exposed 为引擎内部增益键）
+    "/combat_styles/dragonbreath", // 125
+    "/damage_types/dragonbreath", // 126
+    "/buff_types/dragonbreath_resistance", // 127
+    "/buff_types/fortify", // 128
+    "/buff_types/exposed", // 129
+    "/buff_uniques/fortify", // 130
+    "/buff_uniques/exposed", // 131
+    "/buff_uniques/provoke_expose", // 132
+    "/combat_trigger_conditions/boss_status", // 133
+    "/combat_trigger_conditions/charging_status", // 134
 ];
 
 impl Hrid {
@@ -412,6 +423,16 @@ impl Hrid {
     pub const BUFF_UNIQUE_MYSTIC_AURA_NATURE_AMPLIFY: Hrid = Hrid(123);
     /// `/buff_uniques/mystic_aura_fire_amplify`。
     pub const BUFF_UNIQUE_MYSTIC_AURA_FIRE_AMPLIFY: Hrid = Hrid(124);
+    pub const COMBAT_STYLE_DRAGONBREATH: Hrid = Hrid(125);
+    pub const DAMAGE_TYPE_DRAGONBREATH: Hrid = Hrid(126);
+    pub const BUFF_TYPE_DRAGONBREATH_RESISTANCE: Hrid = Hrid(127);
+    pub const BUFF_TYPE_FORTIFY: Hrid = Hrid(128);
+    pub const BUFF_TYPE_EXPOSED: Hrid = Hrid(129);
+    pub const BUFF_UNIQUE_FORTIFY: Hrid = Hrid(130);
+    pub const BUFF_UNIQUE_EXPOSED: Hrid = Hrid(131);
+    pub const BUFF_UNIQUE_PROVOKE_EXPOSE: Hrid = Hrid(132);
+    pub const TRIGGER_COND_BOSS_STATUS: Hrid = Hrid(133);
+    pub const TRIGGER_COND_CHARGING_STATUS: Hrid = Hrid(134);
 
     /// 供 `Default` 使用（默认 = 空字符串）。
     pub fn empty() -> Hrid {
@@ -650,8 +671,8 @@ mod tests {
             assert_eq!(&hrid_to_string(*hrid), expected, "增益类型常量错位");
             assert_eq!(intern_hrid(expected), *hrid);
         }
-        // 常量区总长度（0..=124，共 125 项：63 基础 + 19 事件 + 18 触发器 + 6 负状态 + 19 队伍光环）。
-        assert_eq!(WELL_KNOWN.len(), 125);
+        // 常量区总长度（0..=134，共 135 项：63 基础 + 19 事件 + 18 触发器 + 6 负状态 + 19 队伍光环 + 10 项 2026-12-24 改版）。
+        assert_eq!(WELL_KNOWN.len(), 135);
     }
 
     #[test]
@@ -703,6 +724,16 @@ mod tests {
             (Hrid::BUFF_UNIQUE_MYSTIC_AURA_WATER_AMPLIFY, "/buff_uniques/mystic_aura_water_amplify"),
             (Hrid::BUFF_UNIQUE_MYSTIC_AURA_NATURE_AMPLIFY, "/buff_uniques/mystic_aura_nature_amplify"),
             (Hrid::BUFF_UNIQUE_MYSTIC_AURA_FIRE_AMPLIFY, "/buff_uniques/mystic_aura_fire_amplify"),
+            (Hrid::COMBAT_STYLE_DRAGONBREATH, "/combat_styles/dragonbreath"),
+            (Hrid::DAMAGE_TYPE_DRAGONBREATH, "/damage_types/dragonbreath"),
+            (Hrid::BUFF_TYPE_DRAGONBREATH_RESISTANCE, "/buff_types/dragonbreath_resistance"),
+            (Hrid::BUFF_TYPE_FORTIFY, "/buff_types/fortify"),
+            (Hrid::BUFF_TYPE_EXPOSED, "/buff_types/exposed"),
+            (Hrid::BUFF_UNIQUE_FORTIFY, "/buff_uniques/fortify"),
+            (Hrid::BUFF_UNIQUE_EXPOSED, "/buff_uniques/exposed"),
+            (Hrid::BUFF_UNIQUE_PROVOKE_EXPOSE, "/buff_uniques/provoke_expose"),
+            (Hrid::TRIGGER_COND_BOSS_STATUS, "/combat_trigger_conditions/boss_status"),
+            (Hrid::TRIGGER_COND_CHARGING_STATUS, "/combat_trigger_conditions/charging_status"),
         ];
         for (hrid, expected) in cases {
             assert_eq!(&hrid_to_string(*hrid), expected, "触发器/光环常量错位");

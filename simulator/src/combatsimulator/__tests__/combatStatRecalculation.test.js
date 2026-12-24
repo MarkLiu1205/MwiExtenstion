@@ -6,12 +6,13 @@ import Player from '../player.js';
 import combatMonsterDetailMap from '../data/combatMonsterDetailMap.json';
 
 const LEVELS = ['stamina', 'intelligence', 'attack', 'melee', 'defense', 'ranged', 'magic'];
+// 每难度档的等级倍率增量（2026-12-24 起耐力为 0.5）；其余等级 0.25。
+const LEVEL_BONUS_PER_TIER = { stamina: 0.5, defense: 0.15 };
 const INITIAL_STATS = new CombatUnit().combatDetails.combatStats;
 const SPECIAL_PLAYER_STATS = new Set([
   'attackInterval',
   'foodSlots',
   'drinkSlots',
-  'damageTaken',
   'armorDamageRatio',
   'hpDrainRatio',
   'maxHitpointsRatio',
@@ -58,7 +59,7 @@ function referenceMonster(hrid, difficultyTier, roomLevel, buffs = {}) {
   reference.isPlayer = false;
   const scale = roomLevel / 100;
   for (const level of LEVELS) {
-    const multiplier = 1 + (level === 'defense' ? 0.15 : 0.25) * difficultyTier;
+    const multiplier = 1 + (LEVEL_BONUS_PER_TIER[level] ?? 0.25) * difficultyTier;
     reference[`${level}Level`] = multiplier * (definition.combatDetails[`${level}Level`] + 20 * difficultyTier) * scale;
   }
   const stats = reference.combatDetails.combatStats;
@@ -373,8 +374,10 @@ describe('combat stat recalculation', () => {
       const reference = referenceMonster(hrid, monster.difficultyTier, monster.roomLevel, monster.combatBuffs);
       expect(monster.combatDetails).toStrictEqual(reference.combatDetails);
       expect(monster.baseCombatStats).toStrictEqual(reference.baseCombatStats);
-      expect(monster.experience).toBe(
-        (1 + 0.5 * monster.difficultyTier) * (combatMonsterDetailMap[hrid].experience + 5 * monster.difficultyTier),
+      const tier = monster.difficultyTier;
+      expect(monster.experience).toBeCloseTo(
+        (1 + 0.6 * tier + 0.15 * tier * (tier - 1)) * (combatMonsterDetailMap[hrid].experience + 5 * tier),
+        8,
       );
       monster.difficultyTier += 1;
       monster.roomLevel += 13;

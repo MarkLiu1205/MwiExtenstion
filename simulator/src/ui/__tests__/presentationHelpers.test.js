@@ -177,6 +177,22 @@ describe('queueItemStatusPresentation', () => {
     return template.replace(/\{\{\s*(\w+)\s*\}\}/g, (_match, token) => String(params[token] ?? ''));
   }
 
+  it('用词条名称与等级描述符石变化', () => {
+    const afterTalisman = {
+      modifiers: [
+        { modifierHrid: '/talisman_modifiers/echo', grade: 2 },
+        { modifierHrid: '/talisman_modifiers/threat', grade: 1 },
+      ],
+    };
+    const options = {
+      t: translate,
+      resolveTalismanModifierName: (hrid) => ({ '/talisman_modifiers/echo': '回响' })[hrid] || '威胁',
+    };
+    expect(
+      deriveQueueItemStatusName([{ kind: 'talisman', index: 0, beforeTalisman: null, afterTalisman }], options),
+    ).toBe('回响 G2, 威胁 G1');
+  });
+
   it('localizes equipment enhancement status names', () => {
     expect(
       deriveQueueItemStatusName(

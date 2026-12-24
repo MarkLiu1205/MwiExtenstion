@@ -1,5 +1,6 @@
 import { computed } from 'vue';
 import { buildTriggerChangeDescriptor } from '../../services/triggerMapper.js';
+import { areTalismansEqual, TALISMAN_SLOT_COUNT } from '../../shared/talismans.js';
 import { useSimulatorStore } from '../../stores/simulatorStore.js';
 
 function normalizeHrid(value) {
@@ -61,6 +62,11 @@ export function useHomeBuildComparison() {
     );
   }
 
+  function isTalismanSlotChanged(index) {
+    const baseline = baselineSnapshot.value;
+    return Boolean(baseline) && !areTalismansEqual(baseline.talismans?.[index], activePlayer.value?.talismans?.[index]);
+  }
+
   function isFoodSlotChanged(index) {
     const baseline = baselineSnapshot.value;
     if (!baseline) {
@@ -99,6 +105,9 @@ export function useHomeBuildComparison() {
 
   // 模板按槽位读取 changed 标记：改为 computed 数组，避免每次重渲染重复执行
   // hasTriggerChangeForHrids（内部含两次 getEffectiveTriggerState + JSON.stringify）。
+  const talismanSlotChangedFlags = computed(() =>
+    Array.from({ length: TALISMAN_SLOT_COUNT }, (_, index) => isTalismanSlotChanged(index)),
+  );
   const foodSlotChangedFlags = computed(() => Array.from({ length: 3 }, (_, index) => isFoodSlotChanged(index)));
   const drinkSlotChangedFlags = computed(() => Array.from({ length: 3 }, (_, index) => isDrinkSlotChanged(index)));
   const abilitySlotChangedFlags = computed(() => Array.from({ length: 5 }, (_, index) => isAbilitySlotChanged(index)));
@@ -110,6 +119,7 @@ export function useHomeBuildComparison() {
     levelComparisonBaselineSnapshot,
     isLevelChanged,
     isEquipmentSlotChanged,
+    talismanSlotChangedFlags,
     foodSlotChangedFlags,
     drinkSlotChangedFlags,
     abilitySlotChangedFlags,

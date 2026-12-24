@@ -1,7 +1,9 @@
+import { formatTalismanSummary } from '../shared/talismans.js';
 import { formatQueueTriggerLabel } from './queueTriggerPresentation.js';
 
 const CHANGE_KIND_PRIORITY = {
   equipment: 0,
+  talisman: 0,
   house_room: 1,
   food: 2,
   drink: 3,
@@ -51,6 +53,13 @@ function formatChangeValue(change, side, options) {
         ? toEnhancementText(change?.beforeEnhancementLevel)
         : toEnhancementText(change?.afterEnhancementLevel);
     return `${resolveItemName(itemHrid)}(+${enhancementLevel})`;
+  }
+
+  if (kind === 'talisman') {
+    return formatTalismanSummary(
+      side === 'before' ? change?.beforeTalisman : change?.afterTalisman,
+      options.resolveTalismanModifierName,
+    );
   }
 
   if (kind === 'food' || kind === 'drink') {

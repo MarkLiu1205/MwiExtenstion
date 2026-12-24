@@ -736,6 +736,8 @@ class CombatActionsCore extends EventTarget {
     }
 
     for (const buff of abilityEffect.buffs) {
+      // 按造成伤害计算的增益（盾击）没有固定数值，静态预览不显示。
+      if (buff.isPerDamageDealt) continue;
       const sourceKey = addAbilityBuff(source, buff, this.simulationTime, source, ability);
       if (scheduleExpirationEvents) {
         this.scheduleBuffExpirationEvent(source, buff, sourceKey);

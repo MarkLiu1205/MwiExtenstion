@@ -9,9 +9,8 @@
 
 ## 本地補丁清單（同步上游後需重新套用）
 
-1. **繁體中文化**：`scripts/convert-zh-traditional.mjs`（本地新增）＋ `package.json` 的
-   `convert-zh-traditional` script 與 `opencc-js` devDependency。轉換 `locales/zh/*` 與 `patchNote.json`
-   的中文欄位，並自動更新 manifest 內的 zh 雜湊。
+1. **繁體中文化**：`scripts/vite-plugin-zh-traditional.mjs`（本地新增）＋ `opencc-js` devDependency，
+   在建置時把 `locales/zh/*` 與 `patchNote.json` 轉成繁體。repo 內的 `locales/zh/*` 保持簡體原文，不要手動轉。
 2. **鎖定中文**：`src/ui/i18n/i18n.js` 的 `resolveInitialLanguage` 不讀 localStorage 語言偏好；
    `src/ui/App.vue` 拿掉語言切換按鈕；`src/stores/simulatorStore.js` 的 `ui.language` 固定 `'zh'`；
    `index.html` 的 `lang="zh-Hant"`。
@@ -31,15 +30,44 @@
      （`HomeLoadoutSelect`）
    - `locales/*/common.json` 的 `advisor.tierFilterLabel`、`phaseQuickDetail`、`phaseRefineDetail`、`roundsUnit`、
      `zoneFilter*`
-7. **測試**：配合上述補丁調整的斷言（App 側欄、i18n 繁體字面值等）與刷圖推薦篩選的新增測試。
+7. **2026/12/24 改版**：見下方〈2026/12/24 改版〉。上游若已支援同一版，優先採用上游並丟掉本項。
+8. **測試**：配合上述補丁調整的斷言（App 側欄、i18n 繁體字面值等）與刷圖推薦篩選的新增測試。
 
 ## 同步上游新版
 
 ```sh
 git clone --depth 1 https://github.com/azhu949/MWICombatSimulator.git /tmp/mwi-sim-upstream
 # 用上游覆蓋 simulator/（保留本檔），再依上面清單重新套用本地補丁
-npm ci && npm run convert-zh-traditional
+npm ci
 # Node 測試會從 engine/pkg 載入 WASM 引擎（git 忽略、需 wasm-pack 編譯）；
 # 沒有 Rust 工具鏈時，可先複製部署用的預編譯版：cp public/engine/pkg/* engine/pkg/
 npm test && npm run build && npm run verify-pages-build
 ```
+
+## 2026/12/24 改版
+
+官方資料取自改版後的 `initClientData`。沒有官方原始碼，下列「推定」項目來自公告、說明文字與測試服數值，不保證與伺服器完全一致。
+
+**已支援**
+
+- 遊戲資料：巨龍星球 4 張圖、星座神殿、腰帶、符石、新裝備與技能；5 個地下城 × 3 個難度。
+- 符石：`src/shared/talismans.js`（資料與加總）、`src/ui/components/home/HomeTalismanPanel.vue`（編輯）、匯入匯出、
+  佇列比較與存檔。基準腰帶尚未開啟的槽位，佇列比較時會與腰帶合成同一個變體。
+- 難度公式、怪物開場冷卻、整體抗性、格擋回血、荊棘／反傷可暴擊、地下城 +20% 經驗移除、純淨符文收益。
+- 戰鬥規則測試：`engine/src/simulator/combat_rule_tests.rs` 與 `engine/src/combat_utilities.rs`。
+  改動 Rust 後要重建 WASM 並更新 `public/engine/pkg`（CI 沒有 Rust）。
+- 物品與動作圖示：`src/services/itemIconSprite.js` 先用遊戲目前的 sprite 檔名（官方 `asset-manifest.json` 沒有更新）。
+  遊戲再換圖時要更新檔名。
+
+**推定，之後若能對照實測請優先驗證**
+
+- 龍息的命中與傷害算法、固定 400 抗性的套用方式、不觸發荊棘。
+- 蓄力被打斷時不消耗法力與冷卻；施法速度會縮短蓄力。
+- 破綻與堅守在出手時就套用，不要求命中。
+- 荊棘與反傷使用反傷者自己的暴擊與增幅。
+- 終結、制裁、穩定、迴響、過量傷害、破甲、堅守的適用範圍；迴響只重複主技能的傷害與治療，不含增益與控制。
+- 純淨符文的掉落與寶箱一樣，受隊伍人數與社群增益影響。
+
+**未支援**
+
+- 生活技能的符石詞條（不影響戰鬥）。

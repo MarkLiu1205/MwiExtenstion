@@ -1,5 +1,9 @@
 const OFFICIAL_GAME_ORIGIN = 'https://www.milkywayidle.com';
 const OFFICIAL_ASSET_MANIFEST_URL = `${OFFICIAL_GAME_ORIGIN}/asset-manifest.json`;
+// 官方 asset-manifest.json 自 2026-09 起停止更新，指向的 sprite 没有 2026/12/24 的新图标；
+// 因此先用游戏当前版本的文件，取不到时才回退到清单。游戏换图后需更新这两个文件名。
+const CURRENT_ITEM_SPRITE_URL = `${OFFICIAL_GAME_ORIGIN}/static/media/items_sprite.98a5518f.svg`;
+const CURRENT_ACTION_SPRITE_URL = `${OFFICIAL_GAME_ORIGIN}/static/media/actions_sprite.cfc3a843.svg`;
 const SPRITE_CONTAINER_ID = 'mwi-official-item-icons';
 const ACTION_SPRITE_CONTAINER_ID = 'mwi-official-action-icons';
 const SYMBOL_PREFIX = 'mwi-item-icon-';
@@ -73,7 +77,13 @@ async function fetchSpriteDocument(spriteUrl) {
   return sourceDocument;
 }
 
-async function fetchOfficialSpriteDocument(resolveSpriteUrl) {
+async function fetchOfficialSpriteDocument(currentSpriteUrl, resolveSpriteUrl) {
+  try {
+    return await fetchSpriteDocument(currentSpriteUrl);
+  } catch (error) {
+    console.warn('The pinned official sprite is unavailable; falling back to the asset manifest.', error);
+  }
+
   const manifestResponse = await fetch(OFFICIAL_ASSET_MANIFEST_URL, {
     credentials: 'omit',
     mode: 'cors',
@@ -88,17 +98,22 @@ async function fetchOfficialSpriteDocument(resolveSpriteUrl) {
 
 function getSourceDocument() {
   if (!sourceDocumentPromise) {
-    sourceDocumentPromise = fetchOfficialSpriteDocument(resolveOfficialItemSpriteUrl).catch((error) => {
-      sourceDocumentPromise = null;
-      throw error;
-    });
+    sourceDocumentPromise = fetchOfficialSpriteDocument(CURRENT_ITEM_SPRITE_URL, resolveOfficialItemSpriteUrl).catch(
+      (error) => {
+        sourceDocumentPromise = null;
+        throw error;
+      },
+    );
   }
   return sourceDocumentPromise;
 }
 
 function getActionSourceDocument() {
   if (!actionSourceDocumentPromise) {
-    actionSourceDocumentPromise = fetchOfficialSpriteDocument(resolveOfficialActionSpriteUrl).catch((error) => {
+    actionSourceDocumentPromise = fetchOfficialSpriteDocument(
+      CURRENT_ACTION_SPRITE_URL,
+      resolveOfficialActionSpriteUrl,
+    ).catch((error) => {
       actionSourceDocumentPromise = null;
       throw error;
     });

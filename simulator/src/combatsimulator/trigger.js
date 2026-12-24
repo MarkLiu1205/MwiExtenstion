@@ -114,6 +114,7 @@ class Trigger {
       case '/combat_trigger_conditions/maim':
       case '/combat_trigger_conditions/curse':
       case '/combat_trigger_conditions/weaken':
+      case '/combat_trigger_conditions/dragon_scale_coffee':
         let buffHrid = '/buff_uniques';
         buffHrid += this.conditionHrid.slice(this.conditionHrid.lastIndexOf('/'));
         return source.combatBuffs[buffHrid];
@@ -154,6 +155,11 @@ class Trigger {
         return source.isBlinded || source.blindExpireTime == currentTime;
       case '/combat_trigger_conditions/silence_status':
         return source.isSilenced || source.silenceExpireTime == currentTime;
+      case '/combat_trigger_conditions/boss_status':
+        return Boolean(source.isBoss);
+      case '/combat_trigger_conditions/charging_status':
+        // 预览是零时刻静态快照，不会有正在蓄力的单位；真正的判定在 Rust 引擎。
+        return source.chargeEndTime > currentTime;
       default:
         throw new Error('Unknown conditionHrid in trigger: ' + this.conditionHrid);
     }

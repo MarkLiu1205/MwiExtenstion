@@ -57,10 +57,12 @@ const ARTISAN_BUFF_TYPE_HRID = '/buff_types/artisan';
 const GUZZLING_POUCH_HRID = '/items/guzzling_pouch';
 const MAX_ENHANCEMENT_LEVEL = 20;
 
-// 精炼箱掉率公式常数：四地牢 rewardDropTable 第二条同值（-0.3 / +0.6/档），
+// 精炼箱掉率公式常数：各地牢 rewardDropTable 第二条同值（-0.3 / +0.6/档），
 // 由测试的数据不变量逐地牢锁定；resolveRefinementChestRate 无地牢参数，故取模块常量。
 const REFINEMENT_CHEST_BASE_DROP_RATE = -0.3;
 const REFINEMENT_CHEST_DROP_RATE_PER_TIER = 0.6;
+// 每难度档的掉率倍率增量（2026-12-24 起 0.2；地牢通关奖励与怪物掉落同一公式）。
+const DROP_RATE_BONUS_PER_TIER = 0.2;
 // 宝箱钥匙开箱回收锚点：四主箱开箱表内 own chest_key 0.02×[1,1]。
 // 目录构建时按数据现值重算（chestKeyRecoveryPerChest），本常量仅作缺省兜底。
 const CHEST_KEY_RECOVERY_PER_MAIN_CHEST = 0.02;
@@ -116,7 +118,7 @@ function addToTotals(totals, order, itemHrid, qty) {
 }
 
 // 钥匙自制配方索引：outputItems[0].itemHrid（= 钥匙 hrid）→ 配方材料与制作等级。
-// 扫描 crafting/dungeon_keys 类别（8 条：4 门票 + 4 宝箱钥匙），不在服务层硬编码配方。
+// 扫描 crafting/dungeon_keys 类别（每个地牢各一条门票 + 一条宝箱钥匙），不在服务层硬编码配方。
 const keyCraftRecipeByOutputHrid = buildKeyCraftRecipeIndex();
 
 function buildKeyCraftRecipeIndex() {
@@ -163,6 +165,8 @@ function buildKeyCraftRecipeIndex() {
  * @property {number} refinementChestDropRate 精炼箱基础掉率（-0.3）
  * @property {number} refinementChestDropRatePerTier 每档增量（0.6）
  * @property {number} mainChestDropRate 主箱掉率（恒 1）
+ * @property {Array<{itemHrid: string, dropRate: number, dropRatePerTier: number, expectedCount: number}>} bonusRewards
+ *   宝箱以外的通关直接奖励（纯净符文）
  * @property {number} largeChestMaxCount 主箱内 large_treasure_chest 的 maxCount（5/6/7/8）
  * @property {number} maxWaves
  * @property {number} maxDifficulty 恒 2
@@ -200,6 +204,7 @@ function buildDungeonCatalogInternal() {
     if (!chestHrid) {
       continue;
     }
+    const bonusRewards = rewardDrops.filter((drop) => drop !== mainChestDrop && drop !== refinementDrop);
 
     const chestDrops = Array.isArray(openableLootDropMap?.[chestHrid]) ? openableLootDropMap[chestHrid] : [];
     const largeChestDrop =
@@ -224,6 +229,12 @@ function buildDungeonCatalogInternal() {
         REFINEMENT_CHEST_DROP_RATE_PER_TIER,
       ),
       mainChestDropRate: toFiniteNumber(mainChestDrop?.dropRate, 1),
+      bonusRewards: bonusRewards.map((drop) => ({
+        itemHrid: String(drop?.itemHrid || ''),
+        dropRate: toFiniteNumber(drop?.dropRate, 0),
+        dropRatePerTier: toFiniteNumber(drop?.dropRatePerDifficultyTier, 0),
+        expectedCount: (toFiniteNumber(drop?.minCount, 0) + toFiniteNumber(drop?.maxCount, 0)) / 2,
+      })),
       largeChestMaxCount: Math.max(0, toFiniteNumber(largeChestDrop?.maxCount, 0)),
       maxWaves,
       maxDifficulty: Math.max(0, toFiniteNumber(action?.maxDifficulty, 0)),
@@ -243,7 +254,7 @@ function buildDungeonCatalogInternal() {
 }
 
 /**
- * 扫描 actionDetailMap 构建 4 地牢静态档案数组（按 sortIndex 排序，结果记忆化）。
+ * 扫描 actionDetailMap 构建全部地牢的静态档案数组（按 sortIndex 排序，结果记忆化）。
  * @returns {DungeonCatalogEntry[]} 只读数组，调用方不得修改
  */
 export function buildDungeonCatalog() {
@@ -283,6 +294,17 @@ export function resolveRefinementChestRate(difficultyTier, override) {
       ? normalizedOverride
       : REFINEMENT_CHEST_BASE_DROP_RATE + REFINEMENT_CHEST_DROP_RATE_PER_TIER * tier;
   return clamp(rate, 0, 1);
+}
+
+/**
+ * 通关直接奖励的实际掉率：(1 + 0.2 × 档位) × (基础 + 每档增量 × 档位)，钳制到 [0, 1]。
+ * @param {{dropRate: number, dropRatePerTier: number}} reward
+ * @param {number} difficultyTier
+ * @returns {number}
+ */
+export function resolveBonusRewardRate(reward, difficultyTier) {
+  const tier = toFiniteNumber(difficultyTier, 0);
+  return clamp((1 + DROP_RATE_BONUS_PER_TIER * tier) * (reward.dropRate + reward.dropRatePerTier * tier), 0, 1);
 }
 
 /**
@@ -643,6 +665,12 @@ export function computeDungeonRunProfit(params = {}) {
       }
       addToTotals(totals, order, expectation.itemHrid, expectation.expectedQty * plan.count);
     }
+  }
+
+  // 宝箱以外的通关奖励：与宝箱同样按人数因子与社区 buff 放大数量。
+  for (const reward of entry.bonusRewards) {
+    const rewardCount = resolveBonusRewardRate(reward, difficultyTier) * reward.expectedCount;
+    addToTotals(totals, order, reward.itemHrid, rewardCount * partySizeFactor * buffMultiplier);
   }
 
   const tokenUnitValueCache = new Map();
