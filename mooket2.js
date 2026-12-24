@@ -28,6 +28,8 @@
     // ================= 核心配置区 =================
     const MY_API_HOST = "https://q7.nainai.eu.org";
     const NATIVE_API_URL = window.location.origin + "/game_data/marketplace.json";
+    const OFFICIAL_PRICE_PERIOD_SECONDS = 3600;
+    const OFFICIAL_PRICE_CHECK_MS = 5 * 60 * 1000;
     // ==============================================
 
     // 【核心修复 1】主动清理旧版本遗留的庞大缓存，防止 LocalStorage 爆仓引发游戏崩溃
@@ -1282,28 +1284,39 @@
         fetchTimeDict = {};
         ttl = 300;
         trade_ws = null;
+        officialTimestamp = 0; // 手上官方價格檔的產生時間（秒）
+        isFetchingOfficial = false;
 
         constructor() {
             let marketDataStr = localStorage.getItem("MWICore_marketData") || "{}";
             this.marketData = JSON.parse(marketDataStr);
 
-            let lastFetchStr = localStorage.getItem("MYAPI_LATEST_CACHE_TIME");
-            let lastFetchTime = lastFetchStr ? parseFloat(lastFetchStr) : 0;
-
-            if (Date.now() / 1000 - lastFetchTime > 300) {
-                fetch(NATIVE_API_URL).then(res => {
-                    res.json().then(data => {
-                        this.mergeMWIData(data);
-                        localStorage.setItem("MYAPI_LATEST_CACHE_TIME", Date.now() / 1000);
-                    })
-                }).catch(err => { });
-            }
+            this.refreshOfficialPrices();
+            setInterval(() => { this.refreshOfficialPrices(); }, OFFICIAL_PRICE_CHECK_MS);
 
             const wsUrl = MY_API_HOST.replace("http", "ws").replace("https", "wss") + "/market/ws";
             this.trade_ws = new ReconnectWebSocket(wsUrl);
 
             hookMessage("market_item_order_books_updated", obj => this.handleMessageMarketItemOrderBooksUpdated(obj));
             setInterval(() => { this.save(); }, 1000 * 600);
+        }
+
+        // 官方價格檔約每小時更新一次：開頁面時一定抓，之後定時檢查，手上那份滿一小時才重抓。
+        // 以前只在開頁面時抓一次，而且 5 分鐘內重新整理會跳過，價格就一直停在舊的（漲跌快的新物品最明顯）
+        async refreshOfficialPrices() {
+            if (this.isFetchingOfficial || Date.now() / 1000 - this.officialTimestamp < OFFICIAL_PRICE_PERIOD_SECONDS) return;
+            this.isFetchingOfficial = true;
+            try {
+                const res = await fetch(NATIVE_API_URL, { cache: "no-cache" });
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const data = await res.json();
+                this.mergeMWIData(data);
+                this.officialTimestamp = data.timestamp || 0;
+            } catch (err) {
+                console.warn("mooket2: 官方價格更新失敗，稍後再試", err);
+            } finally {
+                this.isFetchingOfficial = false;
+            }
         }
 
         handleMessageMarketItemOrderBooksUpdated(obj) {
