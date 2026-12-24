@@ -217,3 +217,37 @@ describe('市場掛單估值', () => {
         assert.ok(Math.abs(values.listingsAsk - (10 * 110 * 0.96 + 400)) < 1e-6);
     });
 });
+
+describe('升級房子 / 技能後重算資產', () => {
+    test('收到升級訊息後，房子與技能的價值跟著增加並寫進今日紀錄；技能只漲經驗不重算', async () => {
+        const hooks = loadMwiToolsScript(['refreshAssetSnapshotIfNeeded', 'calculateNetworth', 'readAssetHistory', 'settingsMap', 'MARKET_JSON_LOCAL_BACKUP']);
+        hooks.localStorage.setItem('MWITools_marketAPI_json', hooks.MARKET_JSON_LOCAL_BACKUP);
+        hooks.localStorage.setItem('MWITools_marketAPI_timestamp', String(Date.now()));
+        const room = level => ({ '/house_rooms/dairy_barn': { houseRoomHrid: '/house_rooms/dairy_barn', level } });
+        const poke = (level, experience) => [{ abilityHrid: '/abilities/poke', level, experience }];
+        const clientData = { ...createClientData(), houseRoomDetailMap: readGameData('houseRoomDetailMap.json') };
+        const latestSnapshot = () => Object.values(hooks.readAssetHistory().roles['1'].days)[0];
+        quietly(() => {
+            hooks.settingsMap.networth.isTrue = false;
+            hooks.feedMessage(clientData);
+            hooks.feedMessage(createCharacterData({ characterHouseRoomMap: room(1), characterAbilities: poke(5, 1) }));
+        });
+        await hooks.calculateNetworth();
+        const before = latestSnapshot();
+        assert.ok(before.houses > 0 && before.abilities > 0);
+
+        quietly(() => hooks.feedMessage({ type: 'house_rooms_updated', characterHouseRoomMap: room(3) }));
+        await hooks.refreshAssetSnapshotIfNeeded();
+        const afterHouse = latestSnapshot();
+        assert.ok(afterHouse.houses > before.houses);
+        assert.equal(afterHouse.abilities, before.abilities);
+
+        quietly(() => hooks.feedMessage({ type: 'abilities_updated', endCharacterAbilities: poke(5, 9) }));
+        await hooks.refreshAssetSnapshotIfNeeded();
+        assert.equal(latestSnapshot().recordedAt, afterHouse.recordedAt);
+
+        quietly(() => hooks.feedMessage({ type: 'abilities_updated', endCharacterAbilities: poke(20, 99) }));
+        await hooks.refreshAssetSnapshotIfNeeded();
+        assert.ok(latestSnapshot().abilities > afterHouse.abilities);
+    });
+});

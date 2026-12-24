@@ -4128,6 +4128,7 @@
                 initData_characterItems = mergeCharacterItems(initData_characterItems, obj.endCharacterItems);
                 isAssetSnapshotDirty = true;
             }
+            applyAbilityUpdates(obj.endCharacterAbilities);
             const action = obj.endCharacterAction;
             if (action.isDone === false) {
                 for (const a of currentActionsHridList) {
@@ -4142,6 +4143,11 @@
             }
         } else if (obj && obj.type === "character_stats_updated") {
             if (obj.noncombatStats) initData_noncombatStats = obj.noncombatStats;
+        } else if (obj && obj.type === "house_rooms_updated" && obj.characterHouseRoomMap) {
+            initData_characterHouseRoomMap = obj.characterHouseRoomMap;
+            markFixedAssetsChanged();
+        } else if (obj && obj.type === "abilities_updated") {
+            applyAbilityUpdates(obj.endCharacterAbilities);
         } else if (obj && obj.type === "items_updated" && obj.endCharacterItems) {
             initData_characterItems = mergeCharacterItems(initData_characterItems, obj.endCharacterItems);
             isAssetSnapshotDirty = true;
@@ -4334,12 +4340,15 @@
     const ASSET_SNAPSHOT_REFRESH_INTERVAL_MS = 5 * 60 * 1000;
     const DUNGEON_TOKEN_HRIDS = ["/items/chimerical_token", "/items/sinister_token", "/items/enchanted_token", "/items/pirate_token", "/items/constellation_token"];
     const TASK_TOKEN_HRID = "/items/task_token";
-    let lastFixedAssetValues = null; // 房子/技能書很少變：登入時算一次，定時刷新沿用
+    let lastFixedAssetValues = null; // 房子/技能書很少變：登入、升級、跨日時才算，其餘定時刷新沿用
+    let isFixedAssetDirty = false;
     let assetTokenUnitValues = {};
     let lastAssetSnapshotDayKey = null;
     let isAssetSnapshotDirty = false;
     let isAssetSnapshotRefreshing = false;
     let assetSnapshotTimer = null;
+    const FIXED_ASSET_REFRESH_DELAY_MS = 3000;
+    let fixedAssetRefreshTimer = null;
     let isAssetHistoryExpanded = false;
 
     function padTwoDigits(value) {
@@ -4379,6 +4388,39 @@
             }
         }
         return [...itemMap.values()];
+    }
+
+    // 照遊戲規則合併技能增量：同一個技能取代，新學的加入
+    function mergeCharacterAbilities(characterAbilities, updatedAbilities) {
+        const abilityMap = new Map();
+        for (const ability of [...(characterAbilities || []), ...(updatedAbilities || [])]) {
+            abilityMap.set(ability.abilityHrid, ability);
+        }
+        return [...abilityMap.values()];
+    }
+
+    // 技能書估價只看等級：新學或升級才需要重算（戰鬥中每次只漲經驗不算）
+    function hasAbilityLevelChange(characterAbilities, updatedAbilities) {
+        const levelMap = new Map((characterAbilities || []).map((ability) => [ability.abilityHrid, ability.level]));
+        return (updatedAbilities || []).some((ability) => levelMap.get(ability.abilityHrid) !== ability.level);
+    }
+
+    function applyAbilityUpdates(updatedAbilities) {
+        if (!Array.isArray(updatedAbilities) || updatedAbilities.length === 0) {
+            return;
+        }
+        const isLevelChanged = hasAbilityLevelChange(initData_characterAbilities, updatedAbilities);
+        initData_characterAbilities = mergeCharacterAbilities(initData_characterAbilities, updatedAbilities);
+        if (isLevelChanged) {
+            markFixedAssetsChanged();
+        }
+    }
+
+    // 房子/技能升級：等幾秒讓同一次操作的扣料訊息也到齊再重算，免得只看到其中一邊
+    function markFixedAssetsChanged() {
+        isFixedAssetDirty = true;
+        clearTimeout(fixedAssetRefreshTimer);
+        fixedAssetRefreshTimer = setTimeout(refreshAssetSnapshotIfNeeded, FIXED_ASSET_REFRESH_DELAY_MS);
     }
 
     // 照遊戲規則合併市場掛單：進行中或還有未領取的留著，其餘移除
@@ -4500,6 +4542,27 @@
             change: today.total - days[previousDayKey].total,
             previousTotal: days[previousDayKey].total,
         };
+    }
+
+    // 今日盈虧拆成各分項的增減（只列有變動的，變動大的在前）；任一天缺分項就回傳空陣列
+    function getAssetChangeBreakdown(days, dayKey, previousDayKey) {
+        const today = days?.[dayKey];
+        const previous = days?.[previousDayKey];
+        const categories = [
+            ["equipment", "裝備", "Equipment"],
+            ["inventory", "背包", "Inventory"],
+            ["marketListings", "掛單", "Market listings"],
+            ["tokens", "代幣", "Tokens"],
+            ["houses", "房子", "Houses"],
+            ["abilities", "技能", "Abilities"],
+        ];
+        if (!categories.every(([key]) => Number.isFinite(today?.[key]) && Number.isFinite(previous?.[key]))) {
+            return [];
+        }
+        return categories
+            .map(([key, zhLabel, enLabel]) => ({ key, zhLabel, enLabel, change: today[key] - previous[key] }))
+            .filter((row) => Math.round(row.change) !== 0)
+            .sort((left, right) => Math.abs(right.change) - Math.abs(left.change));
     }
 
     // 近 7 天平均每日盈虧：最新一筆對約 7 天前那筆（不足 7 天就用最早一筆），除以相隔天數
@@ -4757,6 +4820,10 @@
                     : " (yesterday)";
             baselineText = `<div>${isChinese ? "比較基準：" : "Compared with: "}${formatAssetHistoryDate(dailyChange.previousDayKey)}${gapText}</div>`;
         }
+        const breakdownRows = dailyChange ? getAssetChangeBreakdown(days, todayDayKey, dailyChange.previousDayKey) : [];
+        const breakdownHtml = breakdownRows
+            .map((row) => `<div style="margin-left: 12px;">${isChinese ? row.zhLabel + "：" : row.enLabel + ": "}${formatSignedAssetChange(row.change, formatNumber)}</div>`)
+            .join("");
         // 「炫耀」：每按一次隨機挑一句放進聊天框（算不出百分比時沒有趣味句子，就不顯示）
         const shareHtml =
             dailyChange && buildAssetShareMessage(dailyChange, formatNumber, isChinese, 0)
@@ -4774,6 +4841,7 @@
             </div>
             <div style="display: ${isExpanded ? "block" : "none"}; margin-left: 20px;">
                 ${baselineText}
+                ${breakdownHtml}
                 <div>${isChinese ? "近 7 日平均：" : "7-day average: "}${averageText}</div>
                 <table style="border-collapse: collapse; margin-top: 4px;">
                     <tr>
@@ -4863,20 +4931,28 @@
             return;
         }
         const isNewDay = lastAssetSnapshotDayKey !== getAssetHistoryDayKey(new Date());
-        if (!isAssetSnapshotDirty && !isNewDay) {
+        if (!isAssetSnapshotDirty && !isFixedAssetDirty && !isNewDay) {
             return;
         }
+        const needsFixedAssets = isFixedAssetDirty || isNewDay;
+        let isFixedAssetsDone = false;
         isAssetSnapshotRefreshing = true;
         isAssetSnapshotDirty = false;
+        isFixedAssetDirty = false;
         const characterId = currentCharacterId;
         try {
             const marketAPIJson = await fetchMarketJSON();
             if (!marketAPIJson) {
                 return;
             }
+            const fixedValues = needsFixedAssets ? await computeFixedAssetValues() : null;
             const liquidValues = await computeLiquidAssetValues(marketAPIJson);
             if (characterId !== currentCharacterId) {
                 return;
+            }
+            if (fixedValues) {
+                lastFixedAssetValues = fixedValues;
+                isFixedAssetsDone = true;
             }
             if (isNewDay) {
                 assetTokenUnitValues = computeAssetTokenUnitValues(marketAPIJson);
@@ -4885,8 +4961,20 @@
         } catch (error) {
             console.error("MWITools refreshAssetSnapshotIfNeeded error:", error);
         } finally {
+            if (needsFixedAssets && !isFixedAssetsDone && characterId === currentCharacterId) {
+                isFixedAssetDirty = true; // 沒算成，下一輪定時刷新再試
+            }
             isAssetSnapshotRefreshing = false;
         }
+    }
+
+    // 房子（全部房間造價）與技能書（全部已學技能）目前的價值
+    async function computeFixedAssetValues() {
+        let houses = 0;
+        for (const house of Object.values(initData_characterHouseRoomMap || {})) {
+            houses += await getHouseFullBuildPrice(house);
+        }
+        return { houses, abilities: (await calculateAbilityScore(true)) * 1000000 };
     }
 
     function startAssetSnapshotTimer() {
@@ -4999,8 +5087,7 @@
                     liquidValues.inventoryBid += item.count * totalCost;
                 }
             } else if (marketPrices && marketPrices[0]) {
-                const askPrice = marketPrices[0].a > 0 ? marketPrices[0].a : 0;
-                const bidPrice = marketPrices[0].b > 0 ? marketPrices[0].b : 0;
+                const { ask: askPrice, bid: bidPrice } = getAskBidWithFallback(marketPrices);
                 if (isEquipped) {
                     liquidValues.equippedAsk += item.count * askPrice;
                     liquidValues.equippedBid += item.count * bidPrice;
@@ -5024,12 +5111,11 @@
             const quantity = isActiveListing ? item.orderQuantity - item.filledQuantity : 0;
             const enhancementLevel = item.enhancementLevel;
             const marketPrices = marketAPIJson.marketData[item.itemHrid];
+            // 查不到市價時物品以 0 計，但買單押著的金幣和未領取的金幣照算
             if (!marketPrices) {
                 console.log("calculateNetworth cannot get marketPrices of " + item.itemHrid);
-                continue;
             }
-            let askPrice = marketPrices[0]?.a ?? 0;
-            let bidPrice = marketPrices[0]?.b ?? 0;
+            let { ask: askPrice, bid: bidPrice } = getAskBidWithFallback(marketPrices);
             if (item.isSell) {
                 // 賣單扣掉市場稅：一般 4%、牛鈴袋 18%
                 const taxRate = item.itemHrid === "/items/bag_of_10_cowbells" ? 0.18 : 0.04;
@@ -5436,6 +5522,14 @@
             bid = ask;
         }
         return ask * ratio + bid * (1 - ratio);
+    }
+
+    // 高/低價各自的估值：一邊沒掛單就用另一邊，免得平均時被當成 0 而只算一半；兩邊都沒有就都是 0
+    function getAskBidWithFallback(marketPrices) {
+        const toListedPrice = (value) => (Number.isFinite(value) && value > 0 ? value : 0);
+        const ask = toListedPrice(marketPrices?.[0]?.a);
+        const bid = toListedPrice(marketPrices?.[0]?.b);
+        return { ask: ask || bid, bid: bid || ask };
     }
 
     // 技能价格计算

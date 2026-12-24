@@ -24,7 +24,10 @@ export function extractFunctionSource(source, functionName) {
  */
 export function loadFunctionsFromScript(scriptPath, functionNames, preludeSource = '') {
     const source = readFileSync(scriptPath, 'utf8');
-    const functionSources = functionNames.map(functionName => extractFunctionSource(source, functionName));
+    const functionSources = functionNames.map(functionName => {
+        const asyncPrefix = source.includes(`async function ${functionName}(`) ? 'async ' : '';
+        return asyncPrefix + extractFunctionSource(source, functionName);
+    });
     return new Function(`${preludeSource}\n${functionSources.join('\n')}\nreturn { ${functionNames.join(', ')} };`)();
 }
 

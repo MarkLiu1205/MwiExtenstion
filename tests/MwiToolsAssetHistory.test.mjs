@@ -13,7 +13,7 @@ const assetHistory = loadFunctionsFromScript(
         'getWeightedMarketPrice', 'getMarketFairPrice', 'getShopItemCosts', 'getShopCurrencyValue', 'computeOptionalAssetValues', 'buildAssetSnapshot',
         'recordAssetSnapshot', 'getAssetDailyChange', 'getAssetSevenDayAverage', 'buildAssetHistoryRows', 'formatSignedAssetChange',
         'formatAssetChangePercent', 'buildAssetDailyChangeSentence', 'buildAssetShareMessage', 'getAssetShareTemplateIndex', 'formatAssetHistoryDate',
-        'buildAssetHistoryHtml'
+        'buildAssetHistoryHtml', 'getAssetChangeBreakdown', 'mergeCharacterAbilities', 'hasAbilityLevelChange', 'getAskBidWithFallback'
     ],
     'const ASSET_HISTORY_DISPLAY_DAYS = 14;'
 );
@@ -240,5 +240,83 @@ describe('總資產與代幣', () => {
         );
         assert.equal(snapshot.total, 90 + 45 + 20 + 7 + 1000 + 500);
         assert.equal(snapshot.inventory, 45);
+    });
+});
+
+describe('假虧損修正', () => {
+    test('單邊掛單用另一邊的價格，兩邊都沒有是 0', () => {
+        const priceOf = prices => ({ ...assetHistory.getAskBidWithFallback(prices) });
+        assert.deepEqual(priceOf({ 0: { a: 100, b: -1 } }), { ask: 100, bid: 100 });
+        assert.deepEqual(priceOf({ 0: { a: -1, b: 80 } }), { ask: 80, bid: 80 });
+        assert.deepEqual(priceOf({ 0: { a: 100, b: 80 } }), { ask: 100, bid: 80 });
+        assert.deepEqual(priceOf({ 0: { p: 5, v: 1 } }), { ask: 0, bid: 0 });
+        assert.deepEqual(priceOf(undefined), { ask: 0, bid: 0 });
+    });
+
+    test('流動資產：單邊掛單不砍半；查不到市價的買單仍計入押金與未領金幣', async () => {
+        const script = loadFunctionsFromScript(
+            join(repositoryRoot, 'mwiTools.js'),
+            ['computeLiquidAssetValues', 'getAskBidWithFallback'],
+            `const initData_characterItems = [{ itemHrid: '/items/key', count: 2, itemLocationHrid: '/item_locations/inventory' }];
+             const initData_myMarketListings = [
+                 { itemHrid: '/items/unlisted', orderQuantity: 3, filledQuantity: 1, price: 10, unclaimedItemCount: 1, unclaimedCoinCount: 0 },
+                 { itemHrid: '/items/key', isSell: true, orderQuantity: 1, filledQuantity: 0, price: 100, unclaimedItemCount: 0, unclaimedCoinCount: 7 }
+             ];
+             const isUntradableItem = () => false;
+             const console = { log() {}, debug() {} };`
+        );
+        const values = await script.computeLiquidAssetValues({ marketData: { '/items/key': { 0: { a: 100, b: -1 } } } });
+        assert.equal(values.inventoryAsk, 200);
+        assert.equal(values.inventoryBid, 200);
+        assert.equal(values.listingsAsk, 20 + 96 + 7);
+        assert.equal(values.listingsBid, 20 + 96 + 7);
+    });
+
+    test('技能增量：取代舊的、加入新學的；只漲經驗不算升級', () => {
+        const current = [{ abilityHrid: '/abilities/poke', level: 5, experience: 1 }];
+        const expOnly = [{ abilityHrid: '/abilities/poke', level: 5, experience: 9 }];
+        const levelUp = [{ abilityHrid: '/abilities/poke', level: 6, experience: 9 }];
+        const learned = [{ abilityHrid: '/abilities/smack', level: 1, experience: 0 }];
+        assert.equal(assetHistory.hasAbilityLevelChange(current, expOnly), false);
+        assert.equal(assetHistory.hasAbilityLevelChange(current, levelUp), true);
+        assert.equal(assetHistory.hasAbilityLevelChange(current, learned), true);
+        assert.deepEqual([...assetHistory.mergeCharacterAbilities(current, [...levelUp, ...learned])], [...levelUp, ...learned]);
+    });
+
+    test('升級後重算房子/技能；算失敗保留舊值並留待下一輪', async () => {
+        const script = loadFunctionsFromScript(
+            join(repositoryRoot, 'mwiTools.js'),
+            ['refreshAssetSnapshotIfNeeded'],
+            `let isAssetSnapshotDirty = false, isFixedAssetDirty = true, isAssetSnapshotRefreshing = false;
+             let lastFixedAssetValues = { houses: 1, abilities: 1 }, assetTokenUnitValues = {}, lastAssetSnapshotDayKey = 'd';
+             let currentCharacterId = 'c'; const settingsMap = { assetHistory: { isTrue: true } };
+             const getAssetHistoryDayKey = () => 'd', fetchMarketJSON = async () => ({}), computeLiquidAssetValues = async () => ({});
+             const computeAssetTokenUnitValues = () => ({}), console = { error() {} };
+             const probe = globalThis.assetProbe = { fail: true, saved: [], get dirty() { return isFixedAssetDirty; }, get fixed() { return lastFixedAssetValues; } };
+             const computeFixedAssetValues = async () => { if (probe.fail) throw new Error('x'); return { houses: 9, abilities: 8 }; };
+             const buildCurrentAssetSnapshot = () => lastFixedAssetValues, saveAssetSnapshot = snapshot => probe.saved.push(snapshot);`
+        );
+        const probe = script.probe ?? globalThis.assetProbe;
+        await script.refreshAssetSnapshotIfNeeded();
+        assert.equal(probe.dirty, true);
+        assert.equal(probe.fixed.houses, 1);
+        assert.equal(probe.saved.length, 0);
+        probe.fail = false;
+        await script.refreshAssetSnapshotIfNeeded();
+        assert.equal(probe.dirty, false);
+        assert.equal(probe.saved[0].houses, 9);
+    });
+
+    test('盈虧分項：只列有變動的、大的在前，加總等於總盈虧；舊紀錄缺分項就不顯示', () => {
+        const days = {
+            '2026-12-23': { total: 600, equipment: 100, inventory: 100, marketListings: 100, tokens: 100, houses: 100, abilities: 100 },
+            '2026-12-24': { total: 570, equipment: 100, inventory: 20, marketListings: 100, tokens: 100, houses: 150, abilities: 100 }
+        };
+        const rows = assetHistory.getAssetChangeBreakdown(days, '2026-12-24', '2026-12-23');
+        assert.deepEqual([...rows].map(row => [row.key, row.change]), [['inventory', -80], ['houses', 50]]);
+        const html = assetHistory.buildAssetHistoryHtml(days, '2026-12-24', true, plainFormat, true);
+        assert.match(html, /背包：-80/);
+        assert.match(html, /房子：\+50/);
+        assert.equal(assetHistory.getAssetChangeBreakdown(daysOf({ a: 1, b: 2 }), 'b', 'a').length, 0);
     });
 });
