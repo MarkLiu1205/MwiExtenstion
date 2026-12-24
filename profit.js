@@ -227,7 +227,12 @@
         }
         return foundSpriteFiles[spriteName] || fallbackSpriteFiles[spriteName];
     }
-    function getSvg(iconId) {
+    // 遊戲沒有替這些動作畫圖示，而是借用物品的圖（同遊戲程式裡的對照表）
+    const borrowedItemIcons = {
+        ethereal_radiant_fiber: 'ethereal_fiber'
+    };
+    function getSvg(actionIconId) {
+        const iconId = borrowedItemIcons[actionIconId] || actionIconId;
         if (globals.initClientData_itemDetailMap[`/items/${iconId}`]) return `${getSpriteFile('items_sprite')}#${iconId}`;
         return `${getSpriteFile('actions_sprite')}#${iconId}`;
     }

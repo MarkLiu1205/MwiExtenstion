@@ -10,6 +10,7 @@ const testHooksSource = `
         Buff,
         ProfitCaculation,
         getItemValuation,
+        getSvg,
         mergeSimulatedScrollBuffs,
         toggleScrollKey,
         validateProfitSettings,
