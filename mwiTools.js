@@ -232,6 +232,11 @@
             desc: isZH ? "任務頁面顯示：目標戰鬥地圖序號" : "Tasks page: Combat zone index number.",
             isTrue: true,
         },
+        taskMergeRemaining: {
+            id: "taskMergeRemaining",
+            desc: isZH ? "任務頁面：按「前往」時，自動帶入所有相同任務的剩餘次數總和" : "Tasks page: \"Go\" fills in the combined remaining count of all identical tasks.",
+            isTrue: true,
+        },
         mapIndex: {
             id: "mapIndex",
             desc: isZH ? "戰鬥地圖選擇頁面顯示：地圖序號" : "Combat zones page: Combat zone index number.",
@@ -7424,6 +7429,72 @@
     if (settingsMap.taskMapIndex.isTrue) {
         registerPeriodicScan(handleTaskCard);
     }
+
+    /* 任務「前往」：相同任務（同一個動作或同一隻怪物）的剩餘次數加總後帶入 */
+    // 從被點的元素往上找「前往」按鈕所屬的任務元件；用 onClick 比對，不受遊戲語言影響，點到其他按鈕回傳 null
+    function findTaskGoComponent(target) {
+        const button = target?.closest?.("button");
+        const fiberKey = button && Reflect.ownKeys(button).find((key) => typeof key === "string" && /^__react(Fiber|InternalInstance)\$/.test(key));
+        const clickHandlers = new Set();
+        let fiber = fiberKey ? button[fiberKey] : null;
+        for (let depth = 0; fiber && depth < 30; depth++, fiber = fiber.return) {
+            const goHandler = fiber.stateNode?.goToActionOrMonster;
+            if (typeof goHandler === "function") {
+                return clickHandlers.has(goHandler) ? fiber.stateNode : null;
+            }
+            if (fiber.memoizedProps?.onClick) {
+                clickHandlers.add(fiber.memoizedProps.onClick);
+            }
+        }
+        return null;
+    }
+
+    // 找出和指定任務相同、還在進行中的隨機任務，回傳數量與剩餘次數總和
+    function getSameTaskRemaining(targetQuest, quests) {
+        let taskCount = 0;
+        let remainingCount = 0;
+        for (const quest of quests) {
+            const isSameTarget =
+                quest.type === targetQuest.type &&
+                (quest.type === "/quest_type/action"
+                    ? quest.actionHrid === targetQuest.actionHrid
+                    : quest.type === "/quest_type/monster" && quest.monsterHrid === targetQuest.monsterHrid);
+            if (!isSameTarget || quest.category !== "/quest_category/random_task" || quest.status !== "/quest_status/in_progress") {
+                continue;
+            }
+            taskCount++;
+            remainingCount += Math.max(0, quest.goalCount - quest.currentCount);
+        }
+        return { taskCount, remainingCount };
+    }
+
+    function handleTaskGoClick(event) {
+        if (!settingsMap.taskMergeRemaining.isTrue) {
+            return;
+        }
+        const taskProps = findTaskGoComponent(event.target)?.props;
+        const quest = taskProps?.characterQuest;
+        const questMap = quest && findGamePageComponent()?.state?.characterQuestMap;
+        if (!questMap || quest.category !== "/quest_category/random_task") {
+            return;
+        }
+        const { taskCount, remainingCount } = getSameTaskRemaining(quest, questMap.values());
+        // 沒有重複的任務就交回遊戲原本的「前往」
+        if (taskCount < 2) {
+            return;
+        }
+        const isMonsterTask = quest.type === "/quest_type/monster";
+        const goHandler = isMonsterTask ? taskProps.goToMonsterHandler : taskProps.goToActionHandler;
+        if (typeof goHandler !== "function") {
+            return;
+        }
+        event.preventDefault();
+        event.stopPropagation();
+        goHandler(isMonsterTask ? quest.monsterHrid : quest.actionHrid, remainingCount);
+        // 從任務彈窗按「前往」時，和遊戲一樣順便關掉彈窗
+        taskProps.closeHandler?.();
+    }
+    document.addEventListener("click", handleTaskGoClick, true);
 
     /* 显示战斗地图序号 */
     function addIndexToMaps() {
