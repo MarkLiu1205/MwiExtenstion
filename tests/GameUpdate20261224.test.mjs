@@ -152,7 +152,7 @@ describe('MWITools', () => {
         };
         const marketData = { '/items/holy_milk': { 0: { a: 100, b: 100 } }, '/items/eternal_milk': { 0: { a: 1000, b: 1000 } } };
         const { handleActionPanel, feedMessage } = loadMwiToolsScript(['handleActionPanel'], {
-            localStorageValues: { i18nextLng: 'en', MWITools_marketAPI_ApiVersion: '2', MWITools_marketAPI_timestamp: String(Date.now()), MWITools_marketAPI_json: JSON.stringify({ marketData }) },
+            localStorageValues: { i18nextLng: 'en', MWITools_marketAPI_ApiVersion: '3', MWITools_marketAPI_timestamp: String(Date.now()), MWITools_marketAPI_json: JSON.stringify({ marketData }) },
         });
         console.log = console.error = () => {};
         feedMessage({ type: 'init_client_data', itemDetailMap, actionDetailMap: { ...actionDetailMap, [eternalCow.hrid]: eternalCow }, levelExperienceTable: readGameData('levelExperienceTable.json'), actionCategoryDetailMap: {}, abilityDetailMap: {}, openableLootDropMap: {} });
