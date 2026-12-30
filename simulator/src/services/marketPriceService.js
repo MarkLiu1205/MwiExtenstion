@@ -1,5 +1,6 @@
 import openableLootDropMap from '../combatsimulator/data/openableLootDropMap.json';
 import { itemDetailIndex, itemVendorPriceByHrid } from '../shared/gameDataIndex.js';
+import { removeImplausibleAskPrices } from '../shared/implausibleMarketPrice.js';
 
 export const PRICE_MODE_ASK = 'ask';
 export const PRICE_MODE_BID = 'bid';
@@ -575,7 +576,7 @@ export async function fetchMarketPriceTable(
   for (const url of MARKETPLACE_SOURCE_URLS) {
     try {
       const payload = await fetchMarketplacePayload(fetchImpl, url, requestTimeoutMs);
-      const marketData = payload?.marketData;
+      const marketData = removeImplausibleAskPrices(payload?.marketData);
       const priceTable = hydratePriceTableWithMarketData(marketData, undefined, {
         nonTradableValuation,
         taxMode,

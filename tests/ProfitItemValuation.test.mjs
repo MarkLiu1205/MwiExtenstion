@@ -19,6 +19,34 @@ const value = (price, isOutput, itemHrid = '/items/gloves') => {
     return { ask, bid };
 };
 
+describe('有人掛天價（2026-12-30 藍莓蛋糕 900B）', () => {
+    test('產出和原料都改用收購價', () => {
+        assert.deepEqual(value({ ask: 900e9, bid: 712 }, true), { ask: 712, bid: 712 });
+        assert.deepEqual(value({ ask: 900e9, bid: 712 }, false), { ask: 712, bid: 712 });
+    });
+
+    test('連收購價都沒有時，跟完全沒人掛單一樣', () => {
+        assert.deepEqual(value({ ask: 900e9, bid: -1 }, true), { ask: 30, bid: 30 });
+        assert.deepEqual(value({ ask: 900e9, bid: -1 }, false), { ask: 1e9, bid: 1e9 });
+    });
+
+    test('寶箱裡有天價物品時，寶箱也不會變天價', () => {
+        assert.deepEqual(value({ ask: 900e9, bid: 712 }, true, '/items/crate'), { ask: 712, bid: 712 });
+    });
+
+    test('歷史價格也會濾掉', () => {
+        globals.medianMarketJson = { market: { 'Cotton Gloves': { ask: 900e9, bid: 700 } } };
+        const { medianAsk, medianBid } = getItemValuation('/items/gloves', { market: { 'Cotton Gloves': { ask: 800, bid: 712 } } }, true);
+        globals.medianMarketJson = {};
+        assert.deepEqual({ medianAsk, medianBid }, { medianAsk: 700, medianBid: 700 });
+    });
+
+    test('只是比較貴、或貴重物品被亂出低價收購時，照原價', () => {
+        assert.deepEqual(value({ ask: 5000, bid: 50 }, true), { ask: 5000, bid: 50 });
+        assert.deepEqual(value({ ask: 200000, bid: 1 }, true), { ask: 200000, bid: 1 });
+    });
+});
+
 describe('沒有掛單的物品估價', () => {
     const noListing = { '兩邊都是 -1': { ask: -1, bid: -1 }, 欄位不存在: { ask: undefined, bid: undefined }, '從快取讀回來的 null': { ask: null, bid: null }, 市場資料沒有這個物品: null };
     for (const [name, price] of Object.entries(noListing)) {

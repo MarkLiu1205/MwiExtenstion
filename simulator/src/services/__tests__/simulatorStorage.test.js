@@ -891,6 +891,21 @@ describe('simulatorStorage', () => {
       ).toEqual({ '/items/foo': { 5: 700 } });
     });
 
+    it('丢弃 +0 的天价估值（脚本用 900B 卖单合成的中价），正常价格与强化等级保留', () => {
+      expect(
+        normalizeMarketItemValues({
+          '/items/blueberry_cake': { 0: 450e9 },
+          '/items/blackberry_cake': { 0: 1415 },
+          '/items/explorers_compass': { 0: 10.6e6 },
+          '/items/philosophers_necklace': { 13: 20.8e9 },
+        }),
+      ).toEqual({
+        '/items/blackberry_cake': { 0: 1415 },
+        '/items/explorers_compass': { 0: 10.6e6 },
+        '/items/philosophers_necklace': { 13: 20.8e9 },
+      });
+    });
+
     it('等级档为空、值为全非法或档位形态非对象时该物品整体丢弃', () => {
       expect(
         normalizeMarketItemValues({

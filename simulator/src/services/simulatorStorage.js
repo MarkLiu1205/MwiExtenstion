@@ -6,6 +6,7 @@ import {
 } from '../shared/gameDataIndex.js';
 import { EQUIPMENT_SLOT_KEYS, LEVEL_KEYS } from '../shared/playerConfig.js';
 import { normalizeCombatScrolls } from '../shared/combatScrolls.js';
+import { isImplausibleItemValue } from '../shared/implausibleMarketPrice.js';
 import { areTalismansEqual, normalizeTalismans } from '../shared/talismans.js';
 import { normalizeLabyrinthShopUpgrades } from '../shared/labyrinthShopUpgrades.js';
 import {
@@ -578,7 +579,8 @@ export function normalizePricingSettings(raw) {
 
 // 官方估算市场价值透传载荷：{ [itemHrid]: { [强化等级字符串]: 正数价值 } }。
 // 数据来自主站 WS market_item_values_updated 消息（油猴脚本透传），
-// 仅保留键可解析为非负整数、值为正数的条目。
+// 仅保留键可解析为非负整数、值为正数的条目；+0 的天价估值（脚本用天价卖单合成的中价）
+// 丢弃，改由已过滤的行情表估价。
 export function normalizeMarketItemValues(raw) {
   const source = isPlainObject(raw) ? raw : {};
   const normalized = {};
@@ -594,10 +596,11 @@ export function normalizeMarketItemValues(raw) {
         continue;
       }
       const value = Math.max(0, toFiniteNumber(rawValue, 0));
-      if (value <= 0) {
+      const level = Math.floor(levelNumber);
+      if (value <= 0 || (level === 0 && isImplausibleItemValue(itemHrid, value))) {
         continue;
       }
-      levelMap[String(Math.floor(levelNumber))] = value;
+      levelMap[String(level)] = value;
     }
     if (Object.keys(levelMap).length > 0) {
       normalized[itemHrid] = levelMap;

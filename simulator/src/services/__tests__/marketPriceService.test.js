@@ -134,6 +134,16 @@ describe('market enhancement levels', () => {
 
     expect(result.marketTimestamp).toBe(1_786_238_142);
   });
+
+  it('天价卖单（2026-12-30 蓝莓蛋糕 900B）不进入行情表：卖价模式退回收购价', async () => {
+    const result = await fetchMarketPriceTable(async () => ({
+      ok: true,
+      json: async () => ({ marketData: { '/items/blueberry_cake': { 0: { a: 900e9, b: 712 } } } }),
+    }));
+
+    expect(resolveMarketPrice(result.priceTable, '/items/blueberry_cake', 'ask')).toBe(712);
+    expect(result.enhancementQuotesByItem['/items/blueberry_cake']['0']).toMatchObject({ ask: -1, bid: 712 });
+  });
 });
 
 describe('market sale fee rates', () => {

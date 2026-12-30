@@ -106,6 +106,25 @@
     function getActionName(actionHrid) {
         return globals.isZHInGameSetting && ZHActionNames[actionHrid] || globals.initClientData_actionDetailMap[actionHrid].name;
     }
+    // 天價賣單門檻，跟 mwiTools.js 用同一套：正常物品的賣價最多約是收購價的 180 倍、商店價的 7000 倍（2026-12-30 全市場）
+    const MAX_ASK_TO_BID_RATIO = 1000;
+    const MAX_ASK_TO_VENDOR_PRICE_RATIO = 50000;
+
+    // 有收購價、商店價就都要離譜才算；兩個都沒有就沒得比，照原價
+    function isImplausibleAskPrice(ask, bid, vendorPrice) {
+        const hasBid = bid > 0;
+        const hasVendorPrice = vendorPrice > 0;
+        if (!(ask > 0) || (!hasBid && !hasVendorPrice)) {
+            return false;
+        }
+        return (!hasBid || ask > bid * MAX_ASK_TO_BID_RATIO) && (!hasVendorPrice || ask > vendorPrice * MAX_ASK_TO_VENDOR_PRICE_RATIO);
+    }
+
+    // 有人掛天價（例如藍莓蛋糕 900B）時當作沒有賣單，改用收購價，免得收益暴增
+    function getPlausibleAskPrice(price, vendorPrice) {
+        return isImplausibleAskPrice(price?.ask, price?.bid, vendorPrice) ? price.bid : price?.ask;
+    }
+
     // isOutput：這個物品是產出（要賣掉的）還是原料（要買進的），只影響「完全沒人掛單」時的估價
     function getItemValuation(hrid, marketJson, isOutput = false) {
         const item = globals.initClientData_itemDetailMap[hrid];
@@ -120,6 +139,7 @@
             const ret = {
                 ...marketJson.market[item.name]
             };
+            ret.ask = getPlausibleAskPrice(ret, item.sellPrice);
             // 沒有掛單時市價檔會給 -1，或根本沒有這個欄位
             const hasPrice = price => Number.isFinite(price) && price >= 0;
             if (!hasPrice(ret.ask) && !hasPrice(ret.bid)) {
@@ -128,7 +148,7 @@
             } else if (!hasPrice(ret.ask)) ret.ask = ret.bid; else if (!hasPrice(ret.bid)) ret.bid = ret.ask;
             if (globals.medianMarketJson?.market) {
                 const median = globals.medianMarketJson.market[item.name];
-                ret.medianAsk = median?.ask ?? 0;
+                ret.medianAsk = getPlausibleAskPrice(median, item.sellPrice) ?? 0;
                 ret.medianBid = median?.bid ?? 0;
             }
             return ret;

@@ -31,7 +31,9 @@
    - `locales/*/common.json` 的 `advisor.tierFilterLabel`、`phaseQuickDetail`、`phaseRefineDetail`、`roundsUnit`、
      `zoneFilter*`
 7. **2026/12/24 改版**：見下方〈2026/12/24 改版〉。上游若已支援同一版，優先採用上游並丟掉本項。
-8. **測試**：配合上述補丁調整的斷言（App 側欄、i18n 繁體字面值等）與刷圖推薦篩選的新增測試。
+8. **天價賣單過濾**：`src/shared/implausibleMarketPrice.js`。有人把便宜物品掛天價（例如藍莓蛋糕 900B）時，抓市價（`fetchMarketPriceTable`）與匯入估值
+   （`normalizeMarketItemValues`）都會忽略那個價格。門檻與根目錄的 `mwiTools.js`、`profit.js` 相同，要改就一起改。
+9. **測試**：配合上述補丁調整的斷言（App 側欄、i18n 繁體字面值等）與刷圖推薦篩選的新增測試。
 
 ## 同步上游新版
 
