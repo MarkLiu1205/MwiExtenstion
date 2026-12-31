@@ -7725,6 +7725,179 @@
         waitForNavi();
     }
 
+    /* 排隊動作的裝備：輪到該動作時遊戲會換上它指定的配裝，不能拿目前身上的裝備來算 */
+    function parseItemHash(itemHash) {
+        const [, itemLocationHrid, itemHrid, enhancementLevel] = String(itemHash || "").split("::");
+        return itemHrid ? { itemLocationHrid, itemHrid, enhancementLevel: Number(enhancementLevel) || 0 } : null;
+    }
+
+    // 目前身上的裝備、符石；drinkItemHrids 為 null 代表沿用遊戲算好的飲料加成
+    function getCurrentQueueGear(gameState) {
+        const equipment = {};
+        for (const item of gameState.characterItemMap.values()) {
+            if (item.itemLocationHrid !== "/item_locations/inventory" && item.count > 0) {
+                equipment[item.itemLocationHrid] = { itemHrid: item.itemHrid, enhancementLevel: item.enhancementLevel || 0 };
+            }
+        }
+        const talismans = {};
+        for (const talisman of gameState.characterTalismanMap?.values() ?? []) {
+            if (talisman.slotIndex >= 1) {
+                talismans[talisman.slotIndex] = talisman;
+            }
+        }
+        return { equipment, talismans, drinksByActionType: {} };
+    }
+
+    // 換上配裝後的裝備。沒有指定配裝、或配裝已刪除時，遊戲不會換裝，沿用前一個動作的裝備
+    function applyLoadoutToQueueGear(gear, loadout, gameState) {
+        if (!loadout) {
+            return gear;
+        }
+        const equipment = { ...gear.equipment };
+        for (const [locationHrid, itemHash] of Object.entries(loadout.wearableMap || {})) {
+            const item = parseItemHash(itemHash);
+            if (!item) {
+                // 其他專業的工具不在這個配裝的管轄範圍，空白不代表脫下
+                if (!locationHrid.endsWith("_tool")) {
+                    delete equipment[locationHrid];
+                }
+                continue;
+            }
+            let enhancementLevel = item.enhancementLevel;
+            if (!loadout.useExactEnhancement) {
+                // 沒有勾「使用精確強化等級」時，遊戲會拿持有的同款裝備中強化最高的
+                const ownedLevels = [...gameState.characterItemMap.values()]
+                    .filter((owned) => owned.itemHrid === item.itemHrid && owned.count > 0)
+                    .map((owned) => owned.enhancementLevel || 0);
+                enhancementLevel = ownedLevels.length > 0 ? Math.max(...ownedLevels) : enhancementLevel;
+            }
+            equipment[locationHrid] = { itemHrid: item.itemHrid, enhancementLevel };
+        }
+        let talismans = gear.talismans;
+        if (loadout.talismanIdMap) {
+            talismans = {};
+            for (const [slotIndex, talismanId] of Object.entries(loadout.talismanIdMap)) {
+                const talisman = gameState.characterTalismanMap?.get(Number(talismanId));
+                if (talisman) {
+                    talismans[slotIndex] = talisman;
+                }
+            }
+        }
+        // 「全部技能」的配裝不含飲料
+        const drinksByActionType = loadout.actionTypeHrid
+            ? { ...gear.drinksByActionType, [loadout.actionTypeHrid]: loadout.drinkItemHrids || [] }
+            : gear.drinksByActionType;
+        return { equipment, talismans, drinksByActionType };
+    }
+
+    // 一套裝備（含強化、符石）的生活屬性合計，例如 { milkingSpeed: 1.05, taskSpeed: 0.15 }
+    function sumQueueGearStats(gear, clientData) {
+        const stats = { drinkSlots: 0, talismanSlots: 0, talismanPower: 0 };
+        const add = (key, value) => (stats[key] = (stats[key] || 0) + (Number(value) || 0));
+        for (const { itemHrid, enhancementLevel } of Object.values(gear.equipment)) {
+            const detail = clientData.itemDetailMap[itemHrid]?.equipmentDetail;
+            if (!detail) {
+                continue;
+            }
+            const enhancementMultiplier = clientData.enhancementLevelTotalBonusMultiplierTable?.[enhancementLevel] || 0;
+            for (const [key, value] of Object.entries(detail.noncombatStats || {})) {
+                add(key, value + enhancementMultiplier * (detail.noncombatEnhancementBonuses?.[key] || 0));
+            }
+            add("drinkSlots", detail.combatStats?.drinkSlots);
+            add("talismanSlots", detail.combatStats?.talismanSlots);
+            add("talismanPower", (detail.combatStats?.talismanPower || 0) + enhancementMultiplier * (detail.combatEnhancementBonuses?.talismanPower || 0));
+        }
+        for (const [slotIndex, talisman] of Object.entries(gear.talismans)) {
+            if (Number(slotIndex) > stats.talismanSlots) {
+                continue;
+            }
+            for (const modifier of talisman.modifiers || []) {
+                const detail = clientData.talismanModifierDetailMap?.[modifier.modifierHrid || modifier.hrid];
+                if (detail?.targetHrid !== "/talisman_modifier_targets/noncombat_stat") {
+                    continue;
+                }
+                for (const key of detail.keys || []) {
+                    add(key.charAt(0).toLowerCase() + key.slice(1), (detail.gradeValues?.[modifier.grade - 1] || 0) * (1 + stats.talismanPower));
+                }
+            }
+        }
+        return stats;
+    }
+
+    /**
+     * 排隊動作做完 count 次要幾秒（公式照遊戲 calculateBuffsForAction / getTimeCost）
+     * 裝備加成 = 遊戲算好的目前加成 + 換裝前後的差額，其他來源（社群、公會、房子…）直接用遊戲的數字
+     * @param {Object} action - 排隊中的動作
+     * @param {number} count - 要做的次數
+     * @param {Object} gear - 輪到這個動作時的裝備
+     * @param {Object} currentGear - 目前身上的裝備
+     * @param {Object} gameState - 遊戲主元件的 state
+     * @param {Object} clientData - 遊戲靜態資料
+     * @returns {number}
+     */
+    function calculateQueuedActionSeconds(action, count, gear, currentGear, gameState, clientData) {
+        const actionDetail = clientData.actionDetailMap[action.actionHrid];
+        const actionType = actionDetail.type;
+        const skillName = actionType.replace("/action_types/", "");
+        const isGearChanged = gear !== currentGear;
+        const gearStats = isGearChanged ? sumQueueGearStats(gear, clientData) : {};
+        const currentGearStats = isGearChanged ? sumQueueGearStats(currentGear, clientData) : {};
+        const getStatChange = (...keys) => keys.reduce((total, key) => total + (gearStats[key] || 0) - (currentGearStats[key] || 0), 0);
+
+        const buffs = [];
+        for (const source of ["mooPass", "community", "house", "guild", "achievement", "personal", "equipment"]) {
+            buffs.push(...(gameState[`${source}ActionTypeBuffsDict`]?.[actionType] || []));
+        }
+        const plannedDrinks = gear.drinksByActionType[actionType];
+        if (plannedDrinks) {
+            for (const drinkHrid of plannedDrinks.slice(0, 1 + gearStats.drinkSlots)) {
+                for (const buff of clientData.itemDetailMap[drinkHrid]?.consumableDetail?.buffs || []) {
+                    const concentration = 1 + (gearStats.drinkConcentration || 0);
+                    buffs.push({ ...buff, flatBoost: buff.flatBoost * concentration, ratioBoost: buff.ratioBoost * concentration });
+                }
+            }
+        } else {
+            buffs.push(...(gameState.consumableActionTypeBuffsDict?.[actionType] || []));
+        }
+        const sumBuff = (buffList, typeName, field = "flatBoost") =>
+            buffList.reduce((total, buff) => total + (buff.typeHrid === `/buff_types/${typeName}` ? buff[field] || 0 : 0), 0);
+
+        let speed = sumBuff(buffs, "action_speed") + getStatChange("skillingSpeed", `${skillName}Speed`);
+        let efficiency = sumBuff(buffs, "efficiency") + getStatChange("skillingEfficiency", `${skillName}Efficiency`);
+
+        // 等級高於需求：每高 1 級 +1% 效率（強化是 +1% 速度）；煉金和強化的需求看被加工的物品
+        const skillHrid = actionDetail.levelRequirement.skillHrid;
+        const isItemLevelBased = skillName === "alchemy" || skillName === "enhancing";
+        const primaryItem = isItemLevelBased ? parseItemHash(action.primaryItemHash) : null;
+        const requiredLevel = isItemLevelBased
+            ? clientData.itemDetailMap[primaryItem?.itemHrid]?.itemLevel || 0
+            : actionDetail.levelRequirement.level + sumBuff(buffs, "action_level");
+        const skillLevel = gameState.characterSkillMap.get(skillHrid)?.level;
+        if (skillLevel !== undefined && (!isItemLevelBased || primaryItem)) {
+            const boostedLevel = (1 + sumBuff(buffs, `${skillName}_level`, "ratioBoost")) * skillLevel + sumBuff(buffs, `${skillName}_level`);
+            const levelBonus = Math.max(0, boostedLevel - requiredLevel) / 100;
+            if (skillName === "enhancing") {
+                speed += levelBonus;
+            } else {
+                efficiency += levelBonus;
+            }
+        }
+
+        const getSecondsPerAction = (taskSpeed) =>
+            Math.max(3, actionDetail.baseTimeCost / 1000000000 / (1 + speed) / (1 + taskSpeed)) / (1 + efficiency);
+
+        // 任務徽章只加速任務還沒做完的那幾次
+        let taskRemaining = 0;
+        for (const quest of gameState.characterQuestMap?.values() ?? []) {
+            if (quest.actionHrid === action.actionHrid && quest.category === "/quest_category/random_task" && quest.status === "/quest_status/in_progress") {
+                taskRemaining += Math.max(0, quest.goalCount - quest.currentCount);
+            }
+        }
+        const taskSpeed = sumBuff(gameState.equipmentTaskActionBuffs || [], "task_action_speed") + getStatChange("taskSpeed");
+        const taskCount = Math.min(count, taskRemaining);
+        return taskCount * getSecondsPerAction(taskSpeed) + (count - taskCount) * getSecondsPerAction(0);
+    }
+
     /* 动作列表菜单计算时间 */
     function handleActionQueueMenue(added) {
         if (!settingsMap.actionQueue.isTrue) {
@@ -7754,6 +7927,10 @@
         let hasSkippedfirstActionObj = false;
         let accumulatedTimeSec = 0;
         let isAccumulatedTimeInfinite = false;
+        const gameState = findGamePageComponent()?.state;
+        const clientData = getLocalFeatureClientData();
+        const currentGear = gameState?.characterItemMap && clientData?.itemDetailMap ? getCurrentQueueGear(gameState) : null;
+        let queueGear = currentGear;
         for (const actionObj of currentActionsHridList) {
             const actionHrid = actionObj.actionHrid;
             let count = actionObj.maxCount - actionObj.currentCount;
@@ -7774,13 +7951,21 @@
                 }
             }
 
-            const baseTimePerActionSec = initData_actionDetailMap[actionHrid].baseTimeCost / 1000000000;
-            const totalEffBuff = getTotalEffiPercentage(actionHrid);
-            const toolSpeedBuff = getToolsSpeedBuffByActionHrid(actionHrid);
-
-            let timePerActionSec = baseTimePerActionSec / (1 + toolSpeedBuff / 100);
-            timePerActionSec /= 1 + totalEffBuff / 100;
-            let totalTimeSec = count * timePerActionSec;
+            // 第一個是正在進行的動作，配裝已經換好了；後面的依序換上各自的配裝
+            if (currentGear && hasSkippedfirstActionObj) {
+                queueGear = applyLoadoutToQueueGear(queueGear, gameState.characterLoadoutDict?.[actionObj.characterLoadoutID], gameState);
+            }
+            let totalTimeSec = 0;
+            if (isInfinit) {
+                totalTimeSec = Infinity;
+            } else if (currentGear) {
+                totalTimeSec = calculateQueuedActionSeconds(actionObj, count, queueGear, currentGear, gameState, clientData);
+            } else {
+                // 拿不到遊戲狀態時，退回用目前裝備粗估
+                const baseTimePerActionSec = initData_actionDetailMap[actionHrid].baseTimeCost / 1000000000;
+                const speedMultiplier = 1 + getToolsSpeedBuffByActionHrid(actionHrid) / 100;
+                totalTimeSec = (count * baseTimePerActionSec) / speedMultiplier / (1 + getTotalEffiPercentage(actionHrid) / 100);
+            }
 
             let str = isZH ? "到 ∞ " : "Complete at ∞ ";
             if (!isAccumulatedTimeInfinite) {
