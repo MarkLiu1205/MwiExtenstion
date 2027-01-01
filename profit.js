@@ -39,6 +39,8 @@
                 initClientData_personalBuffTypeDetailMap: {},
                 // 用 isCombat 判斷哪些加成跟採集/生產收益無關（公會神殿等來源會混進 HP/MP 上限之類的戰鬥加成）
                 initClientData_buffTypeDetailMap: {},
+                initClientData_enhancementLevelTotalBonusMultiplierTable: [],
+                initClientData_talismanModifierDetailMap: {},
                 initCharacterData_characterSkills: [],
                 initCharacterData_actionTypeDrinkSlotsMap: {},
                 initCharacterData_characterHouseRoomMap: {},
@@ -1332,16 +1334,185 @@
     // "community_buffs_updated" === e.type ? this.handleMessageCommunityBuffsUpdated(e)
     var buffs = new BuffsProvider();
 
-    // enabledScrollKeys：收益面板勾選的模擬卷軸；掉落紀錄的預期收益不傳，維持實際加成
-    function ProfitCaculation(action, marketJson, enabledScrollKeys = []) {
+    // ── 套用配裝：收益面板每個專業改用該專業的配裝計算，而不是目前身上的裝備 ──
+    const gatheringActionTypes = ['/action_types/milking', '/action_types/foraging', '/action_types/woodcutting'];
+    const refiningActionTypes = ['/action_types/cheesesmithing', '/action_types/crafting', '/action_types/tailoring'];
+    const culinaryActionTypes = ['/action_types/cooking', '/action_types/brewing'];
+    // 裝備 / 符石屬性 → 加成類型；屬性名稱開頭是 skilling（全專業）或專業名稱。actionTypes 是只對部分專業有效的屬性
+    const gearStatSuffixToBuffType = {
+        Speed: 'action_speed',
+        Efficiency: 'efficiency',
+        RareFind: 'rare_find',
+        EssenceFind: 'essence_find',
+        Experience: 'skilling_experience'
+    };
+    const gearStatToBuffType = {
+        gatheringQuantity: { buffType: 'gathering', actionTypes: gatheringActionTypes },
+        abundance: { buffType: 'abundance', actionTypes: gatheringActionTypes },
+        prosperity: { buffType: 'prosperity', actionTypes: refiningActionTypes },
+        invigoration: { buffType: 'invigoration', actionTypes: culinaryActionTypes },
+        epiphany: { buffType: 'epiphany' }
+    };
+
+    // 遊戲主元件的 state（持有物品、符石、配裝）；拿不到回傳 null，面板就照目前裝備算
+    function getGameState() {
+        const isReady = state => Boolean(state?.characterItemMap && state.characterLoadoutDict);
+        const sharedState = getMwiObj$1()?.game?.state;
+        if (isReady(sharedState)) return sharedState;
+        const gamePage = document.querySelector('[class^="GamePage"]');
+        const fiberKey = gamePage && Reflect.ownKeys(gamePage).find(key => typeof key === 'string' && key.startsWith('__reactFiber$'));
+        let fiber = fiberKey ? gamePage[fiberKey] : null;
+        for (let depth = 0; fiber && depth < 10; depth++, fiber = fiber.return) {
+            if (isReady(fiber.stateNode?.state)) return fiber.stateNode.state;
+        }
+        return null;
+    }
+
+    // 選配裝：跟遊戲一樣先看該專業的預設、再看「全部技能」的預設；都沒設預設時，該專業剛好只有一套就用那套
+    function findLoadoutForActionType(characterLoadoutDict, actionTypeHrid) {
+        const loadouts = Object.values(characterLoadoutDict || {});
+        const ownLoadouts = loadouts.filter(loadout => loadout.actionTypeHrid === actionTypeHrid);
+        return ownLoadouts.find(loadout => loadout.isDefault)
+            || loadouts.find(loadout => loadout.actionTypeHrid === '' && loadout.isDefault)
+            || (ownLoadouts.length === 1 ? ownLoadouts[0] : null);
+    }
+
+    function getCurrentGear(gameState) {
+        const equipment = {};
+        for (const item of gameState.characterItemMap.values()) {
+            if (item.itemLocationHrid !== '/item_locations/inventory' && item.count > 0) equipment[item.itemLocationHrid] = item;
+        }
+        const talismans = {};
+        for (const talisman of gameState.characterTalismanMap?.values() || []) {
+            if (talisman.slotIndex >= 1) talismans[talisman.slotIndex] = talisman;
+        }
+        return { equipment, talismans };
+    }
+
+    function applyLoadoutToGear(gear, loadout, gameState) {
+        const equipment = { ...gear.equipment };
+        for (const [locationHrid, itemHash] of Object.entries(loadout.wearableMap || {})) {
+            const [, , itemHrid, hashLevel] = String(itemHash || '').split('::');
+            if (!itemHrid) {
+                // 空白的工具欄代表這套配裝沒指定工具，沿用目前的；其他欄位空白就是不穿
+                if (!locationHrid.endsWith('_tool')) delete equipment[locationHrid];
+                continue;
+            }
+            let enhancementLevel = Number(hashLevel) || 0;
+            if (!loadout.useExactEnhancement) {
+                // 遊戲的「使用最高強化等級」：拿持有的同款裝備中強化最高的
+                const ownedLevels = [...gameState.characterItemMap.values()]
+                    .filter(owned => owned.itemHrid === itemHrid && owned.count > 0)
+                    .map(owned => owned.enhancementLevel || 0);
+                if (ownedLevels.length > 0) enhancementLevel = Math.max(...ownedLevels);
+            }
+            equipment[locationHrid] = { itemHrid, enhancementLevel };
+        }
+        let talismans = gear.talismans;
+        if (loadout.talismanIdMap) {
+            talismans = {};
+            for (const [slotIndex, talismanId] of Object.entries(loadout.talismanIdMap)) {
+                const talisman = gameState.characterTalismanMap?.get(Number(talismanId));
+                if (talisman) talismans[slotIndex] = talisman;
+            }
+        }
+        return { equipment, talismans };
+    }
+
+    // 一套裝備（含強化、符石）的生活屬性合計，例如 { milkingSpeed: 1.05, drinkConcentration: 0.1 }
+    function sumGearStats(gear) {
+        const stats = { drinkSlots: 0, talismanSlots: 0, talismanPower: 0 };
+        const add = (key, value) => { stats[key] = (stats[key] || 0) + (Number(value) || 0); };
+        for (const { itemHrid, enhancementLevel } of Object.values(gear.equipment)) {
+            const detail = globals.initClientData_itemDetailMap[itemHrid]?.equipmentDetail;
+            if (!detail) continue;
+            const multiplier = globals.initClientData_enhancementLevelTotalBonusMultiplierTable?.[enhancementLevel || 0] || 0;
+            for (const [key, value] of Object.entries(detail.noncombatStats || {})) {
+                add(key, value + multiplier * (detail.noncombatEnhancementBonuses?.[key] || 0));
+            }
+            add('drinkSlots', detail.combatStats?.drinkSlots);
+            add('talismanSlots', detail.combatStats?.talismanSlots);
+            add('talismanPower', (detail.combatStats?.talismanPower || 0) + multiplier * (detail.combatEnhancementBonuses?.talismanPower || 0));
+        }
+        for (const [slotIndex, talisman] of Object.entries(gear.talismans)) {
+            if (Number(slotIndex) > stats.talismanSlots) continue;
+            for (const modifier of talisman.modifiers || []) {
+                const detail = globals.initClientData_talismanModifierDetailMap?.[modifier.modifierHrid || modifier.hrid];
+                if (detail?.targetHrid !== '/talisman_modifier_targets/noncombat_stat') continue;
+                const value = (detail.gradeValues?.[modifier.grade - 1] || 0) * (1 + stats.talismanPower);
+                for (const key of detail.keys || []) add(key.charAt(0).toLowerCase() + key.slice(1), value);
+            }
+        }
+        return stats;
+    }
+
+    // 換裝前後的屬性差額 → 這個專業的加成清單
+    function getGearChangeBuffs(currentStats, nextStats, actionTypeHrid) {
+        const skillName = actionTypeHrid.replace('/action_types/', '');
+        const changeBuffs = [];
+        const addChange = (statKey, buffType) => {
+            const flatBoost = (nextStats[statKey] || 0) - (currentStats[statKey] || 0);
+            if (Math.abs(flatBoost) > 1e-9) changeBuffs.push({ typeHrid: `/buff_types/${buffType}`, flatBoost, ratioBoost: 0 });
+        };
+        for (const [suffix, buffType] of Object.entries(gearStatSuffixToBuffType)) {
+            addChange(`skilling${suffix}`, buffType);
+            addChange(`${skillName}${suffix}`, buffType);
+        }
+        for (const [statKey, { buffType, actionTypes }] of Object.entries(gearStatToBuffType)) {
+            if (!actionTypes || actionTypes.includes(actionTypeHrid)) addChange(statKey, buffType);
+        }
+        return changeBuffs;
+    }
+
+    /**
+     * 這個專業套用配裝後的加成。裝備加成 = 遊戲算好的目前加成 + 換裝前後的差額
+     * @param {string} actionTypeHrid
+     * @returns {Object|null} - 沒有適用的配裝或拿不到遊戲資料時回傳 null（照目前裝備算）
+     */
+    function getLoadoutPlan(actionTypeHrid, gameState = getGameState()) {
+        const loadout = gameState && findLoadoutForActionType(gameState.characterLoadoutDict, actionTypeHrid);
+        if (!loadout) return null;
+        const currentGear = getCurrentGear(gameState);
+        const currentStats = sumGearStats(currentGear);
+        const nextStats = sumGearStats(applyLoadoutToGear(currentGear, loadout, gameState));
+        // 「全部技能」的配裝只存裝備，飲料用該專業目前設定的
+        const drinkHrids = loadout.actionTypeHrid
+            ? loadout.drinkItemHrids || []
+            : (globals.initCharacterData_actionTypeDrinkSlotsMap?.[actionTypeHrid] || []).map(drink => drink?.itemHrid);
+        const drinkConcentration = nextStats.drinkConcentration || 0;
+        const drinksList = drinkHrids.slice(0, 1 + nextStats.drinkSlots).filter(Boolean).map(itemHrid => ({ itemHrid }));
+        const teaBuffList = drinksList.flatMap(({ itemHrid }) => globals.initClientData_itemDetailMap[itemHrid]?.consumableDetail?.buffs || []).map(buff => ({
+            ...buff,
+            flatBoost: (buff.flatBoost || 0) * (1 + drinkConcentration),
+            ratioBoost: (buff.ratioBoost || 0) * (1 + drinkConcentration)
+        }));
+        return {
+            loadoutName: loadout.name,
+            drinksList,
+            drinkConcentration,
+            teaBuffs: Buff.fromBuffs(teaBuffList),
+            equipmentBuff: Buff.fromBuffs([
+                ...(gameState.equipmentActionTypeBuffsDict?.[actionTypeHrid] || []),
+                ...getGearChangeBuffs(currentStats, nextStats, actionTypeHrid)
+            ]),
+            taskActionBuffs: [
+                ...(gameState.equipmentTaskActionBuffs || []),
+                { typeHrid: '/buff_types/task_action_speed', flatBoost: (nextStats.taskSpeed || 0) - (currentStats.taskSpeed || 0), ratioBoost: 0 }
+            ]
+        };
+    }
+
+    // enabledScrollKeys：收益面板勾選的模擬卷軸；loadoutPlan：套用的配裝（getLoadoutPlan）
+    // 掉落紀錄的預期收益兩個都不傳，維持實際加成
+    function ProfitCaculation(action, marketJson, enabledScrollKeys = [], loadoutPlan = null) {
         const isProduction = action.inputItems?.length > 0;
         const actionHrid = action.hrid;
         const buyMode = globals.profitSettings.materialPriceMode || 'bid';
         const sellMode = globals.profitSettings.productPriceMode || 'ask';
 
         // 茶(饮品)效率和支出计算
-        const teaBuffs = buffs.getTeaBuffs(action.type);
-        const drinkConcentration = globals.initCharacterData_noncombatStats?.drinkConcentration || 0;
+        const teaBuffs = loadoutPlan ? loadoutPlan.teaBuffs : buffs.getTeaBuffs(action.type);
+        const drinkConcentration = loadoutPlan ? loadoutPlan.drinkConcentration : globals.initCharacterData_noncombatStats?.drinkConcentration || 0;
         const drinksPerHour = 12 * (1 + drinkConcentration);
         const drinksConsumedHourAskPrice = {
             ask: 0,
@@ -1349,7 +1520,9 @@
         };
         // 只有前 drinkSlotCount 格（1 + 袋子的 drinkSlots）會喝；超出的格子遊戲不會用，不算成本
         const drinkSlotCount = globals.initCharacterData_drinkSlotCount;
-        const drinksList = (globals.initCharacterData_actionTypeDrinkSlotsMap?.[action.type] || []).slice(0, drinkSlotCount > 0 ? drinkSlotCount : undefined);
+        const drinksList = loadoutPlan
+            ? loadoutPlan.drinksList
+            : (globals.initCharacterData_actionTypeDrinkSlotsMap?.[action.type] || []).slice(0, drinkSlotCount > 0 ? drinkSlotCount : undefined);
         const drinkItems = [];
         for (const drink of drinksList) {
             if (!drink?.itemHrid) continue;
@@ -1367,10 +1540,11 @@
         const personalBuff = buffs.getSimulatedPersonalBuff(action.type, enabledScrollKeys);
         const mooPassBuff = buffs.getMooPassBuff(action.type);
         const houseBuff = buffs.getHouseBuff(action.type);
-        const equipmentBuff = buffs.getEquipmentBuff(action.type);
+        const equipmentBuff = loadoutPlan ? loadoutPlan.equipmentBuff : buffs.getEquipmentBuff(action.type);
         const guildBuff = buffs.getGuildBuff(action.type);
         // 任務徽章的加成（equipmentTaskActionBuffs）只加在「進行中的隨機動作任務」的動作上
-        const taskBuff = globals.initCharacterData_onTaskActionHridSet?.[actionHrid] ? Buff.fromBuffs(globals.initCharacterData_equipmentTaskActionBuffs) : new Buff();
+        const taskActionBuffs = loadoutPlan ? loadoutPlan.taskActionBuffs : globals.initCharacterData_equipmentTaskActionBuffs;
+        const taskBuff = globals.initCharacterData_onTaskActionHridSet?.[actionHrid] ? Buff.fromBuffs(taskActionBuffs) : new Buff();
         // 跟遊戲一樣：所有來源先合併，再依類型加總（各來源分開保留只是給表格顯示）
         const totalBuff = Buff.sum([mooPassBuff, communityBuff, houseBuff, guildBuff, achievementBuff, equipmentBuff.invigoration ? Buff.scale(teaBuffs, 1 + equipmentBuff.invigoration / 100) : teaBuffs, equipmentBuff, personalBuff, taskBuff]);
 
@@ -1557,11 +1731,18 @@
         };
     }
 
+    function escapeHtml(text) {
+        const entityMap = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+        return String(text ?? '').replace(/[&<>"']/g, character => entityMap[character]);
+    }
+
     function GenerateDom(marketJson) {
         if (!marketJson?.market) throw new Error("Market data unavailable");
         const actionTypes = globals.profitSettings.actionCategories;
         const actionTypesHtml = [];
+        const loadoutGameState = globals.profitSettings.isLoadoutApplied ? getGameState() : null;
         for (const actionType of actionTypes) {
+            const loadoutPlan = loadoutGameState ? getLoadoutPlan(`/action_types/${actionType}`, loadoutGameState) : null;
             const actions = [];
             Object.keys(globals.initClientData_actionDetailMap).filter(key => key.indexOf(`/actions/${actionType}/`) !== -1).forEach(key => actions.push(globals.initClientData_actionDetailMap[key]));
             const actionsHtmlResult = [];
@@ -1571,7 +1752,7 @@
                     if (action?.category && categorys.indexOf(action.category) === -1) continue;
                 }
                 const iconId = action.hrid.replace(`/actions/${actionType}/`, '');
-                const result = ProfitCaculation(action, marketJson, globals.profitSettings.enabledScrolls);
+                const result = ProfitCaculation(action, marketJson, globals.profitSettings.enabledScrolls, loadoutPlan);
                 // 等級夠不夠：跟遊戲一樣算進技能茶等級與工匠茶提高的需求
                 const levelEngouth = result.levelEnough;
                 const actionHtml = `
@@ -1600,7 +1781,8 @@
             <div>
                 <div class="Inventory_itemGrid__20YAH">
                     <div class="Inventory_label__XEOAx" >
-                        <span class="Inventory_categoryButton__35s1x">${getActionTypeName(actionType)}</span>
+                        <span class="Inventory_categoryButton__35s1x">${getActionTypeName(actionType)}</span>${loadoutPlan ? `
+                        <span style="margin-left: 6px; font-size: 0.72em; opacity: 0.75;">${t('配裝', 'Loadout')}: ${escapeHtml(loadoutPlan.loadoutName)}</span>` : ''}
                     </div>
                     ${actionHtml.join('\n')}
                 </div>
@@ -2052,6 +2234,28 @@
     `;
         }).join('');
     }
+    // 「套用配裝」開關：外觀跟模擬卷軸按鈕一樣
+    function generateLoadoutToggleButton() {
+        const isEnabled = globals.profitSettings.isLoadoutApplied;
+        const buttonStyle = getScrollBuffButtonStyle(isEnabled);
+        const hint = t('開啟：每個專業用自己的預設配裝計算；關閉：全部用目前身上的裝備計算', 'On: use the default loadout of each skill. Off: use currently worn equipment.');
+        return `
+        <span class="loadout-apply-toggle" role="button" aria-pressed="${isEnabled}" title="${hint}" style="
+            display: inline-flex;
+            align-items: center;
+            gap: 2px;
+            padding: 3px 8px;
+            cursor: pointer;
+            font-size: 0.72em;
+            border-radius: 3px;
+            white-space: nowrap;
+            background: ${buttonStyle.background};
+            color: ${buttonStyle.color};
+            border: 1px solid ${buttonStyle.borderColor};
+            transition: all 0.2s ease;
+        "><span class="scroll-buff-check" style="visibility: ${buttonStyle.checkVisibility};">✓</span><span>${t('套用各專業配裝', 'Use skill loadouts')}</span></span>
+    `;
+    }
     let waitForPannelsTimer = null;
     async function waitForPannels() {
         // 先清掉既有排程，避免多次呼叫（如重新登入）疊出多條並行的輪詢鏈
@@ -2104,6 +2308,10 @@
                         <div class="scroll-buff-container" style="flex: 1; min-width: 0; max-width: 320px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px;">
                             ${generateScrollBuffButtons()}
                         </div>
+                    </div>
+                    <div style="display: flex; align-items: center; gap: 8px;">
+                        <span style="flex: 0 0 4.5em; font-size: 0.72em; white-space: nowrap;">${t('裝備', 'Equipment')}</span>
+                        ${generateLoadoutToggleButton()}
                     </div>
                 </div>
                 <div class="Inventory_items__6SXv0 script_buildScore_added script_invSort_added">
@@ -2186,6 +2394,10 @@
                 };
                 return;
             }
+            if (e.target.closest('.loadout-apply-toggle')) {
+                globals.profitSettings = { ...globals.profitSettings, isLoadoutApplied: !globals.profitSettings.isLoadoutApplied };
+                return;
+            }
             const settingsBtn = e.target.closest('.profit-settings-btn');
             if (settingsBtn) {
                 unsafeWindow["MWIProfitPanel_showSettingsModal"]?.();
@@ -2232,6 +2444,9 @@
             const enabledScrollKeys = globals.profitSettings.enabledScrolls || [];
             panel.querySelectorAll('.scroll-buff-option').forEach(button => {
                 applyScrollBuffButtonState(button, enabledScrollKeys.includes(button.dataset.scroll));
+            });
+            panel.querySelectorAll('.loadout-apply-toggle').forEach(button => {
+                applyScrollBuffButtonState(button, globals.profitSettings.isLoadoutApplied);
             });
             if (shouldRender) {
                 const itemsContainer = panel.querySelector('.Inventory_items__6SXv0');
@@ -2386,6 +2601,11 @@
             settings.enabledScrolls = [];
         } else {
             settings.enabledScrolls = simulatedScrollKeys.filter(key => settings.enabledScrolls.includes(key));
+        }
+
+        // 套用各專業配裝：預設開啟
+        if (typeof settings.isLoadoutApplied !== 'boolean') {
+            settings.isLoadoutApplied = true;
         }
 
         // 验证 levelUpDisplayCount (1-10)
@@ -2663,6 +2883,7 @@
             });
             const newSettings = {
                 enabledScrolls: globals.profitSettings.enabledScrolls,
+                isLoadoutApplied: globals.profitSettings.isLoadoutApplied,
                 materialPriceMode,
                 productPriceMode,
                 actionCategories,
@@ -2773,6 +2994,8 @@
                     globals.initClientData_openableLootDropMap = obj.openableLootDropMap;
                     globals.initClientData_personalBuffTypeDetailMap = obj.personalBuffTypeDetailMap || {};
                     globals.initClientData_buffTypeDetailMap = obj.buffTypeDetailMap || {};
+                    globals.initClientData_enhancementLevelTotalBonusMultiplierTable = obj.enhancementLevelTotalBonusMultiplierTable || [];
+                    globals.initClientData_talismanModifierDetailMap = obj.talismanModifierDetailMap || {};
                 } else if (obj.type === "market_item_order_books_updated") {
                     globals.hasMarketItemUpdate = true;
                     globals.freshnessMarketJson.updateDataFromMarket(obj?.marketItemOrderBooks);
@@ -2810,6 +3033,10 @@
                     globals.initCharacterData_equipmentActionTypeBuffsMap = obj.equipmentActionTypeBuffsMap;
                     globals.initCharacterData_equipmentTaskActionBuffs = obj.equipmentTaskActionBuffs || [];
                     refreshProfitPanel(true);
+                    // 套用配裝讀的是遊戲的 state，這時遊戲還沒處理這則訊息，稍後再重繪一次
+                    scheduleProfitPanelRefresh();
+                } else if (obj.type === "loadouts_updated" || obj.type === "talismans_updated") {
+                    scheduleProfitPanelRefresh();
                 } else if (obj.type === "house_rooms_updated") {
                     globals.initCharacterData_houseActionTypeBuffsMap = obj.houseActionTypeBuffsMap;
                     refreshProfitPanel(true);
@@ -2910,6 +3137,8 @@
         globals.initClientData_openableLootDropMap = obj.openableLootDropMap;
         globals.initClientData_personalBuffTypeDetailMap = obj.personalBuffTypeDetailMap || {};
         globals.initClientData_buffTypeDetailMap = obj.buffTypeDetailMap || {};
+        globals.initClientData_enhancementLevelTotalBonusMultiplierTable = obj.enhancementLevelTotalBonusMultiplierTable || [];
+        globals.initClientData_talismanModifierDetailMap = obj.talismanModifierDetailMap || {};
     }
     unsafeWindow["MWIProfitPanel_Globals"] = globals;
     hookWS();
